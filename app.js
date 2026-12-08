@@ -111,7 +111,7 @@ function Board(el,onMove){
   el.addEventListener('pointercancel',e=>end(e,true));
   return b;
 }
-const ROUTES=new Set(['inicio','perfil','seguindo','analise','problemas','aberturas']);
+const ROUTES=new Set(['inicio','perfil','seguindo','analise','problemas','aberturas','privacidade','termos']);
 function routeFromHash(){
   const route=location.hash.startsWith('#/')?location.hash.slice(2):'';
   return ROUTES.has(route)?route:'inicio';
@@ -127,10 +127,10 @@ function show(t,updateRoute=true){
   if(t==='aberturas')oOpen();
   if(t==='seguindo'){renderF();if(F.cur&&!F.cache[F.cur])loadF(F.cur)}
 }
-document.querySelectorAll('nav [data-t]').forEach(link=>link.addEventListener('click',event=>{
+document.querySelectorAll('nav [data-t], [data-route]').forEach(link=>link.addEventListener('click',event=>{
   if(event.button!==0||event.metaKey||event.ctrlKey||event.shiftKey||event.altKey)return;
   event.preventDefault();
-  show(link.dataset.t);
+  show(link.dataset.t||link.dataset.route);
 }));
 addEventListener('popstate',()=>show(routeFromHash(),false));
 
@@ -501,12 +501,16 @@ const fmtDT=t=>new Date(t).toLocaleString(LOC,{dateStyle:'short',timeStyle:'shor
 const spd=x=>x==='ultraBullet'?'bullet':x==='correspondence'?'daily':SPN[x]?x:'rapid';
 
 /* ---------- IndexedDB (com fallback em memória) ---------- */
-const DB={db:null,persist:false,syncing:false,mem:{accounts:new Map(),games:new Map(),analyses:new Map(),puzzles:new Map(),plog:new Map()}};
+const DB={db:null,persist:false,syncing:false,opened:false,workspaceId:null,mem:{accounts:new Map(),games:new Map(),analyses:new Map(),puzzles:new Map(),plog:new Map()}};
 const idb=r=>new Promise((ok,no)=>{r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)});
-async function dbOpen(){
+const profileStorageKey=key=>DB.workspaceId?'gb.user.'+encodeURIComponent(DB.workspaceId)+'.'+key:key;
+const profileGet=key=>localStorage.getItem(profileStorageKey(key));
+const profileSet=(key,value)=>localStorage.setItem(profileStorageKey(key),value);
+async function dbOpen(workspaceId=null){
+  DB.workspaceId=workspaceId;
   try{
     DB.db=await new Promise((ok,no)=>{
-      const r=indexedDB.open('gambito',3);
+      const r=indexedDB.open(workspaceId?'gambito-user-'+workspaceId:'gambito',3);
       r.onupgradeneeded=()=>{const d=r.result,has=n=>d.objectStoreNames.contains(n);
         if(!has('accounts'))d.createObjectStore('accounts',{keyPath:'id'});
         if(!has('games'))d.createObjectStore('games',{keyPath:'id'}).createIndex('acc','acc');
@@ -520,33 +524,68 @@ async function dbOpen(){
 }
 const store=(n,m='readonly')=>DB.db.transaction(n,m).objectStore(n);
 async function dbAll(n,acc){
+  return (await dbAllRaw(n,acc)).filter(x=>!x.deleted);
+}
+async function dbAllRaw(n,acc){
   if(!DB.persist)return [...DB.mem[n].values()].filter(x=>!acc||x.acc===acc);
   return acc?idb(store(n).index('acc').getAll(acc)):idb(store(n).getAll());
 }
-async function dbGet(n,k){return DB.persist?idb(store(n).get(k)):DB.mem[n].get(k)}
+async function dbGet(n,k){
+  const row=DB.persist?await idb(store(n).get(k)):DB.mem[n].get(k);
+  return row&&!row.deleted?row:undefined;
+}
 async function dbPut(n,arr){
   arr=[].concat(arr);if(!arr.length)return;
-  if(!DB.syncing)arr.forEach(x=>{x.cloudUpdatedAt=Date.now()});
+  if(!DB.syncing)arr.forEach(x=>{
+    const now=Date.now(),previous=Number(x.cloudUpdatedAt)||0;
+    x.cloudUpdatedAt=Math.max(now,Math.min(previous+1,now+240000));
+  });
   if(!DB.persist){arr.forEach(x=>DB.mem[n].set(x.id,x));return}
   await new Promise((ok,no)=>{const t=DB.db.transaction(n,'readwrite'),s=t.objectStore(n);arr.forEach(x=>s.put(x));t.oncomplete=ok;t.onerror=t.onabort=()=>no(t.error)});
 }
+async function dbPutMany(collections){
+  const entries=Object.entries(collections).filter(([,rows])=>rows.length);
+  if(!entries.length)return;
+  if(!DB.syncing)entries.forEach(([,rows])=>rows.forEach(row=>{
+    const now=Date.now(),previous=Number(row.cloudUpdatedAt)||0;
+    row.cloudUpdatedAt=Math.max(now,Math.min(previous+1,now+240000));
+  }));
+  if(!DB.persist){
+    entries.forEach(([name,rows])=>rows.forEach(row=>DB.mem[name].set(row.id,row)));
+    return;
+  }
+  await new Promise((ok,no)=>{
+    const names=entries.map(([name])=>name),transaction=DB.db.transaction(names,'readwrite');
+    entries.forEach(([name,rows])=>rows.forEach(row=>transaction.objectStore(name).put(row)));
+    transaction.oncomplete=ok;transaction.onerror=transaction.onabort=()=>no(transaction.error);
+  });
+}
 async function dbClear(n){
-  if(!DB.persist){DB.mem[n].clear();return}
-  await new Promise((ok,no)=>{const x=DB.db.transaction(n,'readwrite');x.objectStore(n).clear();x.oncomplete=ok;x.onerror=x.onabort=()=>no(x.error)});
+  const rows=(await dbAllRaw(n)).filter(x=>!x.deleted);
+  if(rows.length)await dbPut(n,rows.map(x=>({...x,deleted:true,deletedAt:Date.now()})));
 }
 async function dbDelAcc(id){
-  if(!DB.persist){for(const n of ['games','analyses'])for(const [k,v] of [...DB.mem[n]])if(v.acc===id)DB.mem[n].delete(k);DB.mem.accounts.delete(id);return}
+  const [accounts,games,analyses]=await Promise.all([
+    dbAllRaw('accounts'),dbAllRaw('games',id),dbAllRaw('analyses',id)
+  ]);
+  const account=accounts.find(x=>x.id===id&&!x.deleted);
+  const now=Date.now();
+  if(account)await dbPut('accounts',{...account,deleted:true,deletedAt:now});
+  if(games.length)await dbPut('games',games.filter(x=>!x.deleted).map(x=>({...x,deleted:true,deletedAt:now})));
+  if(analyses.length)await dbPut('analyses',analyses.filter(x=>!x.deleted).map(x=>({...x,deleted:true,deletedAt:now})));
+}
+async function dbClearLocal(){
+  const names=['accounts','games','analyses','puzzles','plog'];
+  if(!DB.persist){names.forEach(n=>DB.mem[n].clear());return}
   await new Promise((ok,no)=>{
-    const t=DB.db.transaction(['accounts','games','analyses'],'readwrite');
-    t.objectStore('accounts').delete(id);
-    for(const n of ['games','analyses']){const s=t.objectStore(n),rq=s.index('acc').openKeyCursor(IDBKeyRange.only(id));
-      rq.onsuccess=()=>{const c=rq.result;if(c){s.delete(c.primaryKey);c.continue()}}}
+    const t=DB.db.transaction(names,'readwrite');
+    names.forEach(n=>t.objectStore(n).clear());
     t.oncomplete=ok;t.onerror=t.onabort=()=>no(t.error);
   });
 }
 
 /* ---------- estado ---------- */
-const CLOUD_STATE={user:null,busy:false,unsubscribe:null};
+const CLOUD_STATE={user:null,busy:false,unsubscribe:null,recovery:false};
 const P={accs:[],cur:null,games:[],an:new Map(),ids:new Set(),busy:false,cancel:false,note:null,qa:null,qnote:null,
   f:{speed:'all',period:'all',col:'all',rated:'all'},opc:new Map(),opm:{tab:'eng'},opmRes:null,opmBusy:null,rf:'all',op:null,opAll:false,chart:null,show:30,bn:'3',bs:'250'};
 
@@ -685,15 +724,16 @@ async function runSync(mode,limit){
       if(mode==='older'&&!P.cancel&&arch.every(u=>u in a.arch))a.complete=true;
     }
   }catch(e){err=e}
+  const previousLastSync=a.lastSync;
   try{
     if(found.length){
       await dbPut('games',found);
       P.games=P.games.concat(found).sort((x,y)=>y.t-x.t);found.forEach(g=>P.ids.add(g.id));
     }
-    a.lastSync=Date.now();
+    if(!err&&!P.cancel)a.lastSync=Date.now();
     try{const pr=await (a.pl==='lichess'?profLic:profChc)(a.name);a.ratings=pr.ratings;if(pr.avatar)a.avatar=pr.avatar}catch(e){}
     await dbPut('accounts',a);
-  }catch(e){err=err||e;err={message:'save'}}
+  }catch(e){a.lastSync=previousLastSync;err=err||e;err={message:'save'}}
   P.note=err?{t:err.message==='save'?'Não foi possível salvar no armazenamento local.':errMsg(err)+(found.length?` ${found.length} partidas novas foram salvas.`:''),c:'bad'}:
     P.cancel?{t:`Interrompido. ${found.length} partidas novas salvas.`,c:'mut'}:
     {t:found.length?`${found.length} ${found.length===1?'partida nova salva':'partidas novas salvas'}.`:'Tudo em dia: nenhuma partida nova.',c:'ok'};
@@ -705,6 +745,11 @@ const cmsg=(t,c)=>{const e=$('#cmsg');e.textContent=t;e.className='say '+(c||'mu
 const CLOUD_STORES=['accounts','games','analyses','puzzles','plog'];
 const CLOUD_PREFERENCES={'gb.follow':'follows','gb.opn':'openings'};
 const cloudTsKey=key=>'gb.sync.'+key;
+const cloudClientTimestamp=value=>Math.min(Math.max(0,Number(value)||0),Date.now()+240000);
+function touchCloudPreference(key){
+  const now=Date.now(),previous=Number(profileGet(cloudTsKey(key)))||0;
+  profileSet(cloudTsKey(key),String(Math.max(now,Math.min(previous+1,now+240000))));
+}
 const cloudMsg=(text,kind='mut')=>{
   const el=$('#cloud-message');
   if(IS_EN){
@@ -721,27 +766,29 @@ const cloudMsg=(text,kind='mut')=>{
 };
 function renderCloudAccount(user){
   CLOUD_STATE.user=user;
+  if(!user)CLOUD_STATE.recovery=false;
   $('#cloud-signed-out').hidden=!!user;
   $('#cloud-signed-in').hidden=!user;
+  $('#cloud-recovery-form').hidden=!CLOUD_STATE.recovery;
   if(user)$('#cloud-user').textContent=user.email||user.id;
   if(!user&&window.GambitoCloud&&!GambitoCloud.configured)cloudMsg(GambitoCloud.configurationMessage,'bad');
 }
 async function localCloudRecords(){
   const rows=[];
   for(const collection of CLOUD_STORES){
-    const records=await dbAll(collection);
+    const records=await dbAllRaw(collection);
     for(const payload of records)rows.push({
       collection,record_id:String(payload.id),payload,
-      client_updated_at:Number(payload.cloudUpdatedAt)||0
+      client_updated_at:cloudClientTimestamp(payload.cloudUpdatedAt)
     });
   }
   for(const [key,recordId] of Object.entries(CLOUD_PREFERENCES)){
-    const value=localStorage.getItem(key);
+    const value=profileGet(key);
     if(value===null)continue;
     rows.push({
       collection:'preferences',record_id:recordId,
       payload:{key,value:JSON.parse(value)},
-      client_updated_at:Number(localStorage.getItem(cloudTsKey(key)))||0
+      client_updated_at:cloudClientTimestamp(profileGet(cloudTsKey(key)))
     });
   }
   return rows;
@@ -749,8 +796,8 @@ async function localCloudRecords(){
 function applyCloudPreference(row){
   const key=Object.keys(CLOUD_PREFERENCES).find(item=>CLOUD_PREFERENCES[item]===row.record_id);
   if(!key||row.payload.key!==key)throw new Error('A nuvem contém uma preferência inválida.');
-  localStorage.setItem(key,JSON.stringify(row.payload.value));
-  localStorage.setItem(cloudTsKey(key),String(row.client_updated_at));
+  profileSet(key,JSON.stringify(row.payload.value));
+  profileSet(cloudTsKey(key),String(row.client_updated_at));
   if(key==='gb.follow'){
     F.list=Array.isArray(row.payload.value)?row.payload.value:[];
     F.cur=F.list.some(item=>item.id===F.cur)?F.cur:F.list[0]?.id||null;
@@ -766,15 +813,13 @@ async function syncCloudData(){
   try{
     const user=await GambitoCloud.getUser();
     if(!user)throw new Error('Entre na sua conta Gambito antes de sincronizar.');
-    const owner=localStorage.getItem('gb.cloud.owner');
-    if(owner&&owner!==user.id)
-      throw new Error('Este navegador já está vinculado a outra conta Gambito. Entre nessa conta ou use outro perfil de navegador.');
+    if(DB.workspaceId!==user.id)
+      throw new Error('O perfil local não corresponde à conta Gambito conectada. Recarregue o app antes de sincronizar.');
     const local=await localCloudRecords();
-    if(!owner&&local.length&&!confirm(`A sincronização enviará ${local.length} registros locais para ${user.email||'esta conta'}. Deseja continuar?`)){
+    if(!profileGet('gb.cloud.synced')&&local.length&&!confirm(`A sincronização enviará ${local.length} registros locais para ${user.email||'esta conta'}. Deseja continuar?`)){
       cloudMsg('Sincronização cancelada. Nenhum dado foi enviado.');
       return;
     }
-    if(!owner)localStorage.setItem('gb.cloud.owner',user.id);
     const remote=await GambitoCloud.readAllData();
     const keyOf=row=>row.collection+'\u0000'+row.record_id;
     const remoteByKey=new Map(remote.map(row=>[keyOf(row),row]));
@@ -809,8 +854,9 @@ async function syncCloudData(){
     Z.db=new Map(puzzles.map(puzzle=>[puzzle.id,puzzle]));
     Z.log=(await dbAll('plog')).sort((a,b)=>a.t-b.t);
     zStats();
-    const activeId=localStorage.getItem('gb.active')||P.cur?.id||'';
+    const activeId=profileGet('gb.active')||P.cur?.id||'';
     await loadAccount(activeId);
+    profileSet('gb.cloud.synced','1');
     cloudMsg(`Sincronização concluída: ${upload.length} enviados e ${restore.length} recebidos.`,'ok');
   }catch(error){
     DB.syncing=false;
@@ -832,7 +878,11 @@ async function submitCloudAuth(mode){
     if(error)throw error;
     if(mode==='signup'&&!data.session)
       cloudMsg('Conta criada. Confira seu e-mail para confirmar o cadastro e depois entre.','ok');
-    else renderCloudAccount(data.user||data.session?.user||CLOUD_STATE.user);
+    else{
+      const user=data.user||data.session?.user||CLOUD_STATE.user;
+      renderCloudAccount(user);
+      if(user&&user.id!==DB.workspaceId)location.reload();
+    }
   }catch(error){
     cloudMsg('Não foi possível '+(mode==='signup'?'criar a conta':'entrar')+': '+(error.message||'erro inesperado.'),'bad');
   }finally{
@@ -840,12 +890,149 @@ async function submitCloudAuth(mode){
     $('#cloud-signin').disabled=false;$('#cloud-signup').disabled=false;
   }
 }
+async function requestPasswordReset(){
+  const email=$('#cloud-email').value.trim();
+  if(!$('#cloud-email').checkValidity()||!email){cloudMsg('Informe um e-mail válido para receber o link de recuperação.','bad');return}
+  try{
+    const {error}=await GambitoCloud.resetPassword(email);
+    if(error)throw error;
+    cloudMsg('Se houver uma conta com esse e-mail, enviaremos um link para redefinir a senha.','ok');
+  }catch(error){cloudMsg('Não foi possível solicitar a recuperação: '+(error.message||'erro inesperado.'),'bad')}
+}
+async function finishPasswordReset(event){
+  event.preventDefault();
+  const password=$('#cloud-new-password').value,confirmPassword=$('#cloud-confirm-password').value;
+  if(password.length<8){cloudMsg('A senha precisa ter pelo menos 8 caracteres.','bad');return}
+  if(password!==confirmPassword){cloudMsg('As senhas não coincidem.','bad');return}
+  try{
+    const {error}=await GambitoCloud.updatePassword(password);
+    if(error)throw error;
+    CLOUD_STATE.recovery=false;renderCloudAccount(CLOUD_STATE.user);
+    try{sessionStorage.removeItem('gb.password-recovery')}catch(e){}
+    const resetUrl=new URL(location.href);
+    resetUrl.searchParams.delete('gambitoRecovery');
+    resetUrl.hash='#/perfil';
+    history.replaceState(history.state,'',resetUrl.toString());
+    $('#cloud-new-password').value='';$('#cloud-confirm-password').value='';
+    cloudMsg('Senha atualizada.','ok');
+  }catch(error){cloudMsg('Não foi possível atualizar a senha: '+(error.message||'erro inesperado.'),'bad')}
+}
+async function readLegacyWorkspace(){
+  const legacy=await new Promise((resolve,reject)=>{
+    const request=indexedDB.open('gambito',3);
+    request.onerror=()=>reject(request.error||new Error('Não foi possível abrir os dados locais antigos.'));
+    request.onblocked=()=>reject(new Error('Feche outras abas do Gambito e tente novamente.'));
+    request.onsuccess=()=>resolve(request.result);
+  });
+  try{
+    const names=['accounts','games','analyses','puzzles','plog'];
+    const existing=names.filter(name=>legacy.objectStoreNames.contains(name));
+    if(!existing.length)return {records:{},preferences:[]};
+    const records=await new Promise((resolve,reject)=>{
+      const transaction=legacy.transaction(existing,'readonly'),result={};
+      existing.forEach(name=>{
+        const request=transaction.objectStore(name).getAll();
+        request.onsuccess=()=>{result[name]=request.result};
+        request.onerror=()=>reject(request.error||new Error('Não foi possível ler os dados locais antigos.'));
+      });
+      transaction.oncomplete=()=>resolve(result);
+      transaction.onerror=transaction.onabort=()=>reject(transaction.error||new Error('A leitura dos dados locais antigos falhou.'));
+    });
+    const preferences=[];
+    for(let i=0;i<localStorage.length;i++){
+      const key=localStorage.key(i);
+      if(key&&key.startsWith('gb.')&&key!=='gb.lang'&&key!=='gb.cloud.owner'&&key!=='gb.cloud.synced'&&!key.startsWith('gb.user.'))
+        preferences.push([key,localStorage.getItem(key)]);
+    }
+    return {records,preferences};
+  }finally{legacy.close()}
+}
+async function importLegacyWorkspace(){
+  if(!DB.workspaceId||!CLOUD_STATE.user||CLOUD_STATE.user.id!==DB.workspaceId)return;
+  try{
+    const legacyOwner=localStorage.getItem('gb.cloud.owner');
+    if(legacyOwner&&legacyOwner!==DB.workspaceId)
+      throw new Error('Os dados locais antigos pertencem a outra conta Gambito e não serão copiados.');
+    const legacy=await readLegacyWorkspace();
+    const count=Object.values(legacy.records).reduce((total,rows)=>total+rows.length,0)+legacy.preferences.length;
+    if(!count){cloudMsg('Não há dados locais antigos para importar.');return}
+    if(!confirm(`Serão mesclados ${count} registros do perfil antigo neste perfil Gambito. Os dados antigos não serão apagados. Continuar?`))return;
+    DB.syncing=true;
+    try{
+      for(const [name,source] of Object.entries(legacy.records)){
+        if(!source.length)continue;
+        const current=await dbAllRaw(name),byId=new Map(current.map(row=>[row.id,row]));
+        const incoming=source.filter(row=>{
+          const saved=byId.get(row.id);
+          return !saved||(Number(row.cloudUpdatedAt)||0)>(Number(saved.cloudUpdatedAt)||0);
+        });
+        if(incoming.length)await dbPut(name,incoming);
+      }
+    }finally{DB.syncing=false}
+    legacy.preferences.forEach(([key,value])=>{
+      if(profileGet(key)===null)profileSet(key,value);
+    });
+    fLoad();
+    try{OS.d=JSON.parse(profileGet('gb.opn'))||{}}catch(e){OS.d={}}
+    packLoad();
+    P.accs=await dbAll('accounts');
+    const puzzles=await dbAll('puzzles');
+    Z.db=new Map(puzzles.map(puzzle=>[puzzle.id,puzzle]));
+    Z.log=(await dbAll('plog')).sort((a,b)=>a.t-b.t);
+    await loadAccount(profileGet('gb.active')||P.accs[0]?.id||'');
+    renderF();renderCats();renderAll();
+    cloudMsg(`Dados locais importados: ${count} registros mesclados. Sincronize para enviá-los à nuvem.`,'ok');
+  }catch(error){cloudMsg('Não foi possível importar os dados locais: '+(error.message||'erro inesperado.'),'bad')}
+}
+async function clearLocalWorkspace(){
+  if(!confirm('Apagar os dados Gambito salvos neste perfil e neste dispositivo? Isso não apaga os dados que já estão na nuvem.'))return;
+  try{
+    await dbClearLocal();
+    const prefix=DB.workspaceId?'gb.user.'+encodeURIComponent(DB.workspaceId)+'.':'gb.';
+    const keys=[];
+    for(let i=0;i<localStorage.length;i++){
+      const key=localStorage.key(i);
+      if(key&&key.startsWith(prefix)&&(DB.workspaceId||key!=='gb.lang'))keys.push(key);
+    }
+    keys.forEach(key=>localStorage.removeItem(key));
+    if(!DB.workspaceId)localStorage.removeItem('gb.cloud.owner');
+    location.reload();
+  }catch(error){cloudMsg('Não foi possível apagar os dados locais: '+(error.message||'erro inesperado.'),'bad')}
+}
+async function deleteCloudAccount(){
+  const password=$('#cloud-delete-password').value;
+  if(!password){cloudMsg('Informe a senha atual para confirmar a exclusão.','bad');return}
+  if(!confirm('Excluir permanentemente sua conta Gambito e os dados associados na nuvem? Esta ação não pode ser desfeita.'))return;
+  $('#cloud-delete').disabled=true;
+  let deleted=false;
+  try{
+    await GambitoCloud.deleteAccount(password);deleted=true;
+    await dbClearLocal();
+    const prefix='gb.user.'+encodeURIComponent(DB.workspaceId)+'.';
+    const keys=[];
+    for(let i=0;i<localStorage.length;i++){const key=localStorage.key(i);if(key&&key.startsWith(prefix))keys.push(key)}
+    keys.forEach(key=>localStorage.removeItem(key));
+    const {error}=await GambitoCloud.signOutLocal();
+    if(error)throw error;
+    cloudMsg('Conta Gambito e dados associados excluídos.','ok');
+    location.reload();
+  }catch(error){
+    cloudMsg(deleted
+      ?'A conta e os dados na nuvem foram excluídos, mas não foi possível limpar completamente este dispositivo: '+(error.message||'erro inesperado.')
+      :'Não foi possível excluir a conta: '+(error.message||'erro inesperado.'),'bad');
+  }finally{$('#cloud-delete').disabled=false;$('#cloud-delete-password').value=''}
+}
 function setupCloudAccount(){
   $('#cloud-auth-form').addEventListener('submit',event=>{event.preventDefault();submitCloudAuth('signin')});
   $('#cloud-signup').addEventListener('click',()=>submitCloudAuth('signup'));
   $('#cloud-sync').addEventListener('click',syncCloudData);
+  $('#cloud-password-reset').addEventListener('click',requestPasswordReset);
+  $('#cloud-recovery-form').addEventListener('submit',finishPasswordReset);
+  $('#cloud-delete').addEventListener('click',deleteCloudAccount);
+  $('#cloud-import-legacy').addEventListener('click',importLegacyWorkspace);
+  $('#cloud-clear-local').addEventListener('click',clearLocalWorkspace);
   $('#cloud-signout').addEventListener('click',async()=>{
-    try{const {error}=await GambitoCloud.signOut();if(error)throw error;renderCloudAccount(null);cloudMsg('Você saiu da conta Gambito. Os dados locais permanecem neste dispositivo.','ok')}
+    try{const {error}=await GambitoCloud.signOut();if(error)throw error;renderCloudAccount(null);cloudMsg('Você saiu da conta Gambito. Os dados deste perfil ficam isolados neste dispositivo.','ok')}
     catch(error){cloudMsg('Não foi possível sair da conta: '+(error.message||'erro inesperado.'),'bad')}
   });
   if(!window.GambitoCloud)return cloudMsg('O módulo de contas não foi carregado. Recarregue o app.','bad');
@@ -853,6 +1040,7 @@ function setupCloudAccount(){
     Object.assign(TR,{
       'Conta Gambito':'Gambito account',
       'Crie uma conta para sincronizar partidas, análises e progresso entre dispositivos. O app continua gratuito e também pode ser usado sem cadastro. A primeira sincronização pede confirmação antes de enviar os dados locais; os dados não são apagados.':'Create an account to sync games, analysis and progress across devices. The app remains free and can also be used without signing up. The first sync asks for confirmation before uploading local data; nothing is deleted.',
+      'Crie uma conta para sincronizar partidas, análises e progresso de problemas entre dispositivos. O app continua gratuito e também pode ser usado sem cadastro. A sincronização é manual e pede confirmação antes do primeiro envio.':'Create an account to sync games, analysis and puzzle progress across devices. The app remains free and can also be used without signing up. Sync is manual and asks for confirmation before the first upload.',
       'Conectado como':'Signed in as',
       'Seu e-mail':'Your email',
       'E-mail da conta Gambito':'Gambito account email',
@@ -860,8 +1048,28 @@ function setupCloudAccount(){
       'Senha da conta Gambito':'Gambito account password',
       'Entrar':'Sign in',
       'Criar conta':'Create account',
+      'Esqueci a senha':'Forgot password',
       'Sincronizar dados com a nuvem':'Sync data with the cloud',
+      'Importar dados locais antigos':'Import older local data',
+      'Senha atual para excluir a conta':'Current password to delete the account',
+      'Excluir conta Gambito e dados na nuvem':'Delete Gambito account and cloud data',
+      'Nova senha (mínimo 8 caracteres)':'New password (at least 8 characters)',
+      'Confirme a nova senha':'Confirm new password',
+      'Atualizar senha':'Update password',
+      'Apagar dados deste perfil neste dispositivo':'Clear this profile’s data on this device',
       'Sair da conta Gambito':'Sign out of Gambito',
+      'Dados locais são separados por perfil do navegador e conta Gambito.':'Local data is separated by browser profile and Gambito account.',
+      'Dados locais são separados por perfil do navegador e conta Gambito. Quem tem acesso ao mesmo perfil do navegador também pode acessar os dados locais.':'Local data is isolated by browser profile and Gambito account. Anyone with access to the same browser profile can access its local data.',
+      'Informe um e-mail válido para receber o link de recuperação.':'Enter a valid email address to receive the recovery link.',
+      'Se houver uma conta com esse e-mail, enviaremos um link para redefinir a senha.':'If an account exists for this email, we will send a password reset link.',
+      'A senha precisa ter pelo menos 8 caracteres.':'Password must be at least 8 characters.',
+      'As senhas não coincidem.':'Passwords do not match.',
+      'Senha atualizada.':'Password updated.',
+      'Informe a senha atual para confirmar a exclusão.':'Enter your current password to confirm deletion.',
+      'Dados locais importados:':'Local data imported:',
+      'Não há dados locais antigos para importar.':'There is no older local data to import.',
+      'Conta Gambito e dados associados excluídos.':'Gambito account and associated data deleted.',
+      'Você saiu da conta Gambito. Os dados deste perfil ficam isolados neste dispositivo.':'You signed out of Gambito. This profile’s data remains isolated on this device.',
       'Conta criada. Confira seu e-mail para confirmar o cadastro e depois entre.':'Account created. Check your email to confirm your registration, then sign in.'
     });
     TRX.push(
@@ -875,16 +1083,38 @@ function setupCloudAccount(){
       [/^Não foi possível entrar: (.*)$/,'Could not sign in: $1'],
       [/^Configure o projeto Supabase e confirme que a biblioteca de autenticação foi carregada\.$/,'Configure the Supabase project and check that its authentication library has loaded.'],
       [/^O módulo de contas não foi carregado\. Recarregue o app\.$/,'The account module did not load. Reload the app.'],
-      [/^Este navegador já está vinculado a outra conta Gambito\. Entre nessa conta ou use outro perfil de navegador\.$/,'This browser is already linked to another Gambito account. Sign in to that account or use another browser profile.'],
+      [/^O perfil local não corresponde à conta Gambito conectada\. Recarregue o app antes de sincronizar\.$/,'The local profile does not match the signed-in Gambito account. Reload the app before syncing.'],
       [/^A sincronização enviará (\d+) registros locais para (.+)\. Deseja continuar\?$/,'Sync will upload $1 local records to $2. Continue?'],
       [/^Sincronização cancelada\. Nenhum dado foi enviado\.$/,'Sync cancelled. No data was uploaded.'],
-      [/^Entre na sua conta Gambito antes de sincronizar\.$/,'Sign in to your Gambito account before syncing.']
+      [/^Entre na sua conta Gambito antes de sincronizar\.$/,'Sign in to your Gambito account before syncing.'],
+      [/^Serão mesclados (\d+) registros do perfil antigo neste perfil Gambito\. Os dados antigos não serão apagados\. Continuar\?$/,'$1 records from the older profile will be merged into this Gambito profile. The older data will not be deleted. Continue?'],
+      [/^Dados locais importados: (\d+) registros mesclados\. Sincronize para enviá-los à nuvem\.$/,'Local data imported: $1 records merged. Sync to upload them to the cloud.'],
+      [/^Os dados locais antigos pertencem a outra conta Gambito e não serão copiados\.$/,'The older local data belongs to another Gambito account and will not be copied.'],
+      [/^Apagar os dados Gambito salvos neste perfil e neste dispositivo\? Isso não apaga os dados que já estão na nuvem\.$/,'Delete Gambito data saved in this profile and on this device? This does not delete data already stored in the cloud.'],
+      [/^Excluir permanentemente sua conta Gambito e os dados associados na nuvem\? Esta ação não pode ser desfeita\.$/,'Permanently delete your Gambito account and associated cloud data? This cannot be undone.'],
+      [/^Não foi possível excluir a conta: (.*)$/,'Could not delete the account: $1'],
+      [/^A conta e os dados na nuvem foram excluídos, mas não foi possível limpar completamente este dispositivo: (.*)$/,'The account and cloud data were deleted, but this device could not be fully cleared: $1'],
+      [/^Não foi possível solicitar a recuperação: (.*)$/,'Could not request password recovery: $1'],
+      [/^Não foi possível atualizar a senha: (.*)$/,'Could not update the password: $1'],
+      [/^Não foi possível importar os dados locais: (.*)$/,'Could not import local data: $1'],
+      [/^Não foi possível apagar os dados locais: (.*)$/,'Could not clear local data: $1'],
+      [/^Não foi possível excluir a conta: (.*)$/,'Could not delete the account: $1'],
+      [/^Não foi possível importar o backup: (.*)$/,'Could not import backup: $1']
     );
     trNode($('#perfil'));
   }
   if(!GambitoCloud.configured)return renderCloudAccount(null);
-  CLOUD_STATE.unsubscribe=GambitoCloud.subscribe(user=>renderCloudAccount(user));
-  GambitoCloud.getUser().then(renderCloudAccount).catch(error=>cloudMsg('Não foi possível verificar a sessão: '+(error.message||'erro inesperado.'),'bad'));
+  CLOUD_STATE.unsubscribe=GambitoCloud.subscribe((user,event)=>{
+    renderCloudAccount(user);
+    if(event==='PASSWORD_RECOVERY'){
+      CLOUD_STATE.recovery=true;
+      try{sessionStorage.setItem('gb.password-recovery','1')}catch(e){}
+      show('perfil');
+      renderCloudAccount(user);
+    }
+    if(DB.opened&&(user?.id||null)!==DB.workspaceId)location.reload();
+  });
+  renderCloudAccount(CLOUD_STATE.user);
 }
 async function connect(){
   const n=$('#user').value.trim().replace(/^@/,''),pl=$('#plat').value;
@@ -910,7 +1140,7 @@ async function loadAccount(id){
     P.an=new Map((await dbAll('analyses',id)).filter(x=>x.v>=2).map(x=>[x.id,x])); // revisões do motor antigo (v1) ficam de fora: as avaliações eram imprecisas
   }else{P.games=[];P.an=new Map()}
   P.ids=new Set(P.games.map(g=>g.id));P.show=30;P.rf='all';P.op=null;P.qnote=null;
-  try{localStorage.setItem('gb.active',id||'')}catch(e){}
+  try{profileSet('gb.active',id||'')}catch(e){}
   renderAll();upgradeAnalyses();
 }
 async function upgradeAnalyses(){ // refaz só o resumo das análises salvas antes do livro de aberturas (as avaliações do motor continuam valendo)
@@ -931,28 +1161,74 @@ async function upgradeAnalyses(){ // refaz só o resumo das análises salvas ant
 async function removeAcc(){
   const a=P.cur;if(!a||P.busy)return;
   if(!confirm(`Remover ${a.name} e apagar as partidas e análises salvas dessa conta neste navegador?`))return;
-  await dbDelAcc(a.id);P.accs=P.accs.filter(x=>x.id!==a.id);
-  await loadAccount(P.accs[0]?.id||'');
+  try{
+    await dbDelAcc(a.id);P.accs=P.accs.filter(x=>x.id!==a.id);
+    await loadAccount(P.accs[0]?.id||'');
+    cmsg('Conta removida deste perfil. A exclusão será sincronizada com a nuvem na próxima sincronização.','ok');
+  }catch(error){cmsg('Não foi possível remover a conta: '+(error.message||'erro inesperado.'),'bad')}
 }
 async function exportDB(){
-  const data={app:'gambito',v:1,at:Date.now(),accounts:await dbAll('accounts'),games:await dbAll('games'),analyses:await dbAll('analyses'),puzzles:await dbAll('puzzles'),plog:await dbAll('plog'),follows:F.list,opn:OS.d};
+  const profileData={};
+  const allowed=['gb.pack','gb.packhist','gb.pawn','gb.onb'];
+  const prefix=profileStorageKey('');
+  for(let i=0;i<localStorage.length;i++){
+    const storedKey=localStorage.key(i);
+    if(!storedKey||!storedKey.startsWith(prefix))continue;
+    const key=DB.workspaceId?storedKey.slice(prefix.length):storedKey;
+    if(allowed.includes(key)||key.startsWith('gb.rep.'))profileData[key]=profileGet(key);
+  }
+  const data={app:'gambito',v:2,at:Date.now(),accounts:await dbAllRaw('accounts'),games:await dbAllRaw('games'),analyses:await dbAllRaw('analyses'),puzzles:await dbAllRaw('puzzles'),plog:await dbAllRaw('plog'),follows:F.list,opn:OS.d,profileData};
   const u=URL.createObjectURL(new Blob([JSON.stringify(data)],{type:'application/json'})),l=document.createElement('a');
   l.href=u;l.download='gambito-backup-'+new Date().toISOString().slice(0,10)+'.json';document.body.append(l);l.click();l.remove();
   setTimeout(()=>URL.revokeObjectURL(u),3000);
 }
+function validateBackup(data){
+  if(!data||data.app!=='gambito'||![1,2].includes(data.v)||!Array.isArray(data.accounts))
+    throw new Error('Cabeçalho de backup inválido.');
+  const collections=['accounts','games','analyses','puzzles','plog'];
+  const result={};
+  for(const name of collections){
+    const rows=data[name]===undefined&&name!=='accounts'?[]:data[name];
+    if(!Array.isArray(rows))throw new Error(`A coleção ${name} não é uma lista.`);
+    if(rows.some(row=>!row||typeof row!=='object'||Array.isArray(row)||typeof row.id!=='string'||!row.id||row.id.length>512||(row.deleted!==undefined&&typeof row.deleted!=='boolean')))
+      throw new Error(`A coleção ${name} contém um registro inválido.`);
+    result[name]=rows;
+  }
+  if(data.follows!==undefined&&(!Array.isArray(data.follows)||data.follows.some(row=>!row||!row.id||!row.name||!PLN[row.pl])))
+    throw new Error('A lista de jogadores seguidos é inválida.');
+  if(data.opn!==undefined&&(!data.opn||typeof data.opn!=='object'||Array.isArray(data.opn)))
+    throw new Error('O progresso de aberturas é inválido.');
+  if(data.opn){
+    const openingIds=new Set(OPS.map(opening=>opening.id));
+    if(Object.entries(data.opn).some(([id,value])=>!openingIds.has(id)||!value||typeof value!=='object'||Array.isArray(value)))
+      throw new Error('O progresso de aberturas contém um registro inválido.');
+  }
+  if(data.profileData!==undefined&&(!data.profileData||typeof data.profileData!=='object'||Array.isArray(data.profileData)))
+    throw new Error('As preferências do perfil são inválidas.');
+  if(data.profileData&&Object.entries(data.profileData).some(([key,value])=>
+    (!['gb.pack','gb.packhist','gb.pawn','gb.onb'].includes(key)&&!key.startsWith('gb.rep.'))||
+    typeof value!=='string'||value.length>1048576))
+    throw new Error('O backup contém uma preferência inválida.');
+  return result;
+}
 $('#imf').onchange=async e=>{
   const f=e.target.files[0];e.target.value='';if(!f)return;
   try{
-    const d=JSON.parse(await f.text());
-    if(d.app!=='gambito'||!Array.isArray(d.accounts))throw 0;
-    await dbPut('accounts',d.accounts);await dbPut('games',d.games||[]);await dbPut('analyses',d.analyses||[]);await dbPut('puzzles',d.puzzles||[]);await dbPut('plog',d.plog||[]);
+    if(f.size>50*1024*1024)throw new Error('O arquivo excede o limite de 50 MB.');
+    const d=JSON.parse(await f.text()),collections=validateBackup(d);
+    await dbPutMany(collections);
     if(Array.isArray(d.follows)){d.follows.forEach(x=>{if(x&&x.id&&x.name&&PLN[x.pl]&&!F.list.some(y=>y.id===x.id))F.list.push(x)});fSave();F.cur=F.cur||F.list[0]?.id||null;renderF()}
-    if(d.opn&&typeof d.opn==='object'){Object.assign(OS.d,d.opn);oSave()}
-    (d.puzzles||[]).forEach(p=>Z.db.set(p.id,p));Z.log=(await dbAll('plog')).sort((a,b)=>a.t-b.t);zStats();
+    if(d.opn&&typeof d.opn==='object'){
+      Object.entries(d.opn).forEach(([id,value])=>{OS.d[id]=value});
+      oSave();
+    }
+    if(d.profileData)Object.entries(d.profileData).forEach(([key,value])=>profileSet(key,value));
+    const puzzles=await dbAll('puzzles');Z.db=new Map(puzzles.map(p=>[p.id,p]));
+    Z.log=(await dbAll('plog')).sort((a,b)=>a.t-b.t);zStats();
     P.accs=await dbAll('accounts');
     await loadAccount(P.cur?.id||P.accs[0]?.id||'');
-    cmsg(`Backup importado: ${d.accounts.length} conta(s), ${(d.games||[]).length} partidas.`,'ok');
-  }catch(err){cmsg('Esse arquivo não parece um backup do Gambito.','bad')}
+    cmsg(`Backup importado: ${collections.accounts.length} conta(s), ${collections.games.length} partidas.`,'ok');
+  }catch(error){cmsg('Não foi possível importar o backup: '+(error.message||'arquivo inválido ou incompatível.'),'bad')}
 };
 
 /* ---------- análises salvas ---------- */
@@ -1342,7 +1618,7 @@ function renderHome(){
 /* ---------- guia de primeiro uso ---------- */
 function renderOnb(){
   const el=$('#onb');if(!el)return;
-  let off=false;try{off=localStorage.getItem('gb.onb')==='1'}catch(e){}
+  let off=false;try{off=profileGet('gb.onb')==='1'}catch(e){}
   const zl=typeof Z!=='undefined'&&Z.log?Z.log.length:0;
   const st=[
     {t:'Conecte sua conta',d:'Informe seu usuário do Lichess ou do chess.com. Nenhuma senha é pedida.',done:!!P.cur,b:'Conectar conta'},
@@ -1351,7 +1627,7 @@ function renderOnb(){
     {t:'Veja o que treinar',d:'Confira os erros que você repete nas aberturas e resolva problemas táticos.',done:zl>0,b:'Ver o que treinar'}];
   const now=st.findIndex(x=>!x.done);
   if(off||now<0){el.innerHTML='';return}
-  el.innerHTML=`<div class="card onb"><div class="pf-bar" style="justify-content:space-between"><h2 style="margin:0">Comece em 4 passos</h2><button class="btn alt sm" onclick="try{localStorage.setItem('gb.onb','1')}catch(e){};renderOnb()">Ocultar guia</button></div>
+  el.innerHTML=`<div class="card onb"><div class="pf-bar" style="justify-content:space-between"><h2 style="margin:0">Comece em 4 passos</h2><button class="btn alt sm" onclick="try{profileSet('gb.onb','1')}catch(e){};renderOnb()">Ocultar guia</button></div>
     <ol>${st.map((x,i)=>`<li class="${x.done?'done':i===now?'now':''}"><span class="n" aria-hidden="true">${x.done?'✓':i+1}</span><div class="tx"><b>${x.t}</b>${x.done?'<span class="sr"> (concluído)</span>':''}<div class="mut">${x.d}</div>${i===now?`<button class="btn" onclick="onbGo(${i})"${P.busy?' disabled':''}>${x.b}</button>`:''}</div></li>`).join('')}</ol></div>`;
 }
 function onbGo(i){
@@ -1618,9 +1894,10 @@ async function daily(){
    SEGUINDO: jogadores de Lichess/chess.com e as últimas partidas deles
    ===================================================================== */
 const F={list:[],cur:null,cache:{},busy:false};
-const fSave=()=>{try{localStorage.setItem('gb.follow',JSON.stringify(F.list));localStorage.setItem(cloudTsKey('gb.follow'),String(Date.now()))}catch(e){}};
+const fSave=()=>{try{profileSet('gb.follow',JSON.stringify(F.list));touchCloudPreference('gb.follow')}catch(e){}};
 function fLoad(){
-  try{const l=JSON.parse(localStorage.getItem('gb.follow'));if(Array.isArray(l))F.list=l.filter(x=>x&&x.id&&x.name&&PLN[x.pl])}catch(e){}
+  F.list=[];
+  try{const l=JSON.parse(profileGet('gb.follow'));if(Array.isArray(l))F.list=l.filter(x=>x&&x.id&&x.name&&PLN[x.pl])}catch(e){}
   F.cur=F.list[0]?F.list[0].id:null;
 }
 const fmsg=(t,c)=>{const e=$('#fmsg');e.textContent=t;e.className='say '+(c||'mut')};
@@ -1705,7 +1982,7 @@ function renderF(){
     body=`<p class="mut" style="margin:0">Últimas ${gs.length} partidas: ${r.W} vitórias, ${r.D} empates e ${r.L} derrotas.</p>${bar(r)}${c.err?`<p class="say bad" style="margin:0">${esc(c.err)}</p>`:''}<div class="gl">${gs.map(fGameItem).join('')}</div>`}
   el.innerHTML=head+`<div class="card"><h2>Partidas recentes de ${esc(f.name)}</h2>${body}</div>`;
 }
-fLoad();renderF();
+renderF();
 
 /* =====================================================================
    ABERTURAS: treino de precisão (o computador joga o outro lado)
@@ -1731,8 +2008,8 @@ const OPS=[
 {id:"pirc",s:"b",pt:"Defesa Pirc",en:"Pirc Defense",eco:"B08",i:"As pretas permitem um grande centro e o minam depois, com o bispo fianchettado em g7.",m:"e4 d6 d4 Nf6 Nc3 g6 Nf3 Bg7 Be2 O-O O-O c6 a4 Nbd7"}
 ];
 const MODES=[["learn","Aprender","Veja a linha e jogue os lances indicados."],["mem","De memória","Só o nome da abertura: lembre os lances."],["quiz","Quiz de nomes","Veja a posição e acerte o nome."]];
-const OS={d:{}};try{OS.d=JSON.parse(localStorage.getItem("gb.opn"))||{}}catch(e){}
-const oSave=()=>{try{localStorage.setItem("gb.opn",JSON.stringify(OS.d));localStorage.setItem(cloudTsKey('gb.opn'),String(Date.now()))}catch(e){}};
+const OS={d:{}};
+const oSave=()=>{try{profileSet("gb.opn",JSON.stringify(OS.d));touchCloudPreference('gb.opn')}catch(e){}};
 const oRec=id=>OS.d[id]||(OS.d[id]={runs:0,clean:0,err:0,ok:0,last:0,fails:{}});
 const O={mode:"learn",f:"all",op:null,ply:0,errs:0,miss:0,lock:false,done:false,answered:false,opts:[],fb:null,pick:-1,t:0};
 const OB=Board($("#ob"),m=>oMove(m));
@@ -1969,7 +2246,7 @@ function homeMode(){
 
 (function(){
   const pw=$("#pawn"),tip=$("#pwtip");let used=false,d=null,over=null,tt=0,raf=0,px=0,py=0,rects=[];
-  try{used=localStorage.getItem("gb.pawn")==="1"}catch(e){}
+  try{used=profileGet("gb.pawn")==="1"}catch(e){}
   if(used)tip.classList.add("fade");else tt=setTimeout(()=>tip.classList.add("fade"),14000);
   const hit=(x,y)=>{for(const k of rects)if(x>=k.l&&x<=k.r&&y>=k.t&&y<=k.bt)return k.el;return null};
   const setOver=b=>{if(over===b)return;if(over)over.classList.remove("drop");over=b;if(b)b.classList.add("drop")};
@@ -1996,7 +2273,7 @@ function homeMode(){
       const q=b.getBoundingClientRect();
       pw.style.transition="transform .12s ease-out";
       pw.style.transform=`translate3d(${q.left+q.width/2-m.cx}px,${q.top+q.height/2-m.cy}px,0) scale(.8)`;
-      try{localStorage.setItem("gb.pawn","1")}catch(_){}
+      try{profileSet("gb.pawn","1")}catch(_){}
       setTimeout(()=>{show(b.dataset.t);pw.style.transition="transform .3s ease-out";pw.style.transform=""},130);
     }else{pw.style.transition="transform .25s ease-out";pw.style.transform=""}
   };
@@ -2179,9 +2456,9 @@ function repBuild(){
   if(bestPer)sw.push(`Você rende melhor à ${bestPer[0]==='Madrugada'?'madrugada':bestPer[0].toLowerCase()} (${pc(score(bestPer[1]))}% em ${bestPer[1].n} partidas).`);
   const op2=[];tips.slice(0,3).forEach(x=>op2.push(`<b>${esc(x.t)}.</b> ${esc(x.d.split('. ')[0])}.`));
   /* comparação com o relatório anterior (salvo neste aparelho) */
-  const hk='gb.rep.'+a.id+'.'+sp;let hist0=[];try{hist0=JSON.parse(localStorage.getItem(hk))||[]}catch(e){}
+  const hk='gb.rep.'+a.id+'.'+sp;let hist0=[];try{hist0=JSON.parse(profileGet(hk))||[]}catch(e){}
   const now=Date.now(),prev=hist0.filter(x=>x.t<now-6e5).slice(-1)[0];
-  try{const keep=hist0.filter(x=>x.t<now-6e5);keep.push({t:now,gi,ix:IX,sc:Math.round(sc),r:r1});localStorage.setItem(hk,JSON.stringify(keep.slice(-8)))}catch(e){}
+  try{const keep=hist0.filter(x=>x.t<now-6e5);keep.push({t:now,gi,ix:IX,sc:Math.round(sc),r:r1});profileSet(hk,JSON.stringify(keep.slice(-8)))}catch(e){}
   const cmp=prev?`<section class="rp-sec" id="rp-evol"><h2 class="rp-h"><span class="rp-n">↗</span>Desde o último relatório</h2><p class="rp-sub">Comparado com o relatório de ${fmtDate(prev.t)}.</p><div class="rp-dl"><div><small>Índice Gambito</small><b>${gi}</b>${rpDelta(gi-prev.gi)}</div>${AX.map(x=>`<div><small>${x.n}</small><b>${x.v}</b>${rpDelta(prev.ix[x.k]!=null?x.v-prev.ix[x.k]:null)}</div>`).join('')}<div><small>Pontuação</small><b>${pc(sc)}%</b>${rpDelta(pc(sc)-prev.sc)}</div></div></section>`:'';
   /* qualidade do motor */
   const qual=an.length?`<div class="rp-q"><div class="rp-qk"><b>${acc.toFixed(1)}%</b><small>precisão média</small></div><div class="rp-qk"><b>${bl2.toFixed(1)}</b><small>erros graves por partida</small></div><div class="rp-qk"><b>${ms2.toFixed(1)}</b><small>erros por partida</small></div><div class="rp-qk"><b>${an.length}</b><small>partidas analisadas</small></div></div>${pv.length?`<p class="rp-sub" style="margin-top:12px">Chance de vitória perdida por lance, por fase:</p>${['o','m','e'].map(f=>{const x=pv.find(y=>y[0]===f);return x?`<div class="rp-ph"><span>${PHN[f]}</span><div class="rp-track"><i style="width:${Math.min(100,x[1]*4)}%;background:${x[1]>=pv[0][1]?'#C0533F':'#C98E1A'}"></i></div><small>${x[1].toFixed(1)}%</small></div>`:''}).join('')}`:''}`
@@ -2271,15 +2548,14 @@ function dailyAngles(d){
 }
 Z.pack=null;Z.dl=false;Z.dlMsg='';Z.dlErr='';Z.retried=new Set();Z.packRetry=false;
 {const t=new Date();Z.cal={y:t.getFullYear(),m:t.getMonth(),sel:dayKey()}}
-function packLoad(){try{const p=JSON.parse(localStorage.getItem('gb.pack'));Z.pack=p&&p.date===dayKey()&&Array.isArray(p.ids)?p:null}catch(e){Z.pack=null}}
-function packSave(){try{localStorage.setItem('gb.pack',JSON.stringify(Z.pack))}catch(e){}}
-const packHist=()=>{try{return JSON.parse(localStorage.getItem('gb.packhist'))||{}}catch(e){return {}}};
+function packLoad(){try{const p=JSON.parse(profileGet('gb.pack'));Z.pack=p&&p.date===dayKey()&&Array.isArray(p.ids)?p:null}catch(e){Z.pack=null}}
+function packSave(){try{profileSet('gb.pack',JSON.stringify(Z.pack))}catch(e){}}
+const packHist=()=>{try{return JSON.parse(profileGet('gb.packhist'))||{}}catch(e){return {}}};
 function packHistSave(){
   if(!Z.pack)return;const h=packHist(),v=Object.values(Z.pack.res);
   h[Z.pack.date]={n:Z.pack.ids.length,done:v.length,ok:v.filter(x=>x==='ok').length};
-  try{localStorage.setItem('gb.packhist',JSON.stringify(h))}catch(e){}
+  try{profileSet('gb.packhist',JSON.stringify(h))}catch(e){}
 }
-packLoad();
 
 /* baixar o pacote: 5 buscas (uma por nível de dificuldade, cada uma de um tema), 10 problemas em ordem crescente */
 async function downloadDaily(){
@@ -2632,21 +2908,68 @@ if(IS_EN){
 [/^(\d+): (\d+) acertos, (\d+) erros$/,"$1: $2 correct, $3 mistakes"],[/^(\d+): sem problemas$/,"$1: no puzzles"],[/^(\d+) de (\d+)$/,"$1 of $2"]
   ].forEach(r=>TRX.push(r));
   TRX.push([/^nível (\d+)$/,"level $1"],[/^(.{4,90})\.$/,m=>{const x=tr(m[1]);return x!==m[1]?x+".":m[0]}]);
+  Object.assign(TR,{
+    "Privacidade":"Privacy",
+    "Termos":"Terms",
+    "Privacidade e dados":"Privacy and data",
+    "Rascunho técnico — atualizado em 8 de dezembro de 2026.":"Technical draft — updated December 8, 2026.",
+    "Esta página descreve o comportamento atual do Gambito; não substitui revisão jurídica. A identificação do responsável e um canal de contato para solicitações de privacidade precisam ser publicados antes de abrir o cadastro ao público.":"This page describes Gambito’s current behavior and is not a substitute for legal review. The operator’s identity and a contact channel for privacy requests must be published before public registration opens.",
+    "Estes termos precisam ser revisados por profissional jurídico e complementados com a identificação e o contato do operador antes da abertura ao público.":"These terms require legal review and the operator’s identity and contact details before public registration opens.",
+    "Rascunho técnico — atualizado em 8 de dezembro de 2026. Esta página descreve o comportamento atual do Gambito; não substitui revisão jurídica. A identificação do responsável e um canal de contato para solicitações de privacidade precisam ser publicados antes de abrir o cadastro ao público.":"Technical draft — updated December 8, 2026. This page describes Gambito’s current behavior and is not a substitute for legal review. The operator’s identity and a contact channel for privacy requests must be published before public registration opens.",
+    "Dados tratados":"Data processed",
+    "Sem cadastro Gambito, contas externas, partidas, análises, problemas e progresso ficam no armazenamento local do navegador. O Gambito não solicita senhas do Lichess nem do chess.com. Para a conta Gambito, o Supabase processa o e-mail e a senha de autenticação; a sincronização, iniciada pelo usuário, pode enviar contas externas, partidas, análises, problemas, histórico de problemas e preferências de jogadores seguidos e aberturas.":"Without a Gambito account, external accounts, games, analysis, puzzles and progress stay in the browser’s local storage. Gambito does not ask for Lichess or chess.com passwords. For Gambito accounts, Supabase processes the email and authentication password; user-initiated sync can upload external accounts, games, analysis, puzzles, puzzle history, and followed-player and opening preferences.",
+    "O pacote diário, histórico de relatórios, idioma e outras preferências locais não fazem parte da sincronização atual. Se o usuário optar por importar dados de uma versão anterior do app, eles são mesclados no perfil Gambito ativo somente após confirmação.":"The daily pack, report history, language and other local preferences are not part of current sync. If the user chooses to import data from an older app version, it is merged into the active Gambito profile only after confirmation.",
+    "O pacote diário, histórico de relatórios, idioma e outras preferências locais não fazem parte da sincronização atual. Se o usuário optar por importar dados de uma versão anterior, eles são mesclados no perfil Gambito ativo somente após confirmação.":"The daily pack, report history, language and other local preferences are not part of current sync. If the user chooses to import data from an older version, it is merged into the active Gambito profile only after confirmation.",
+    "Serviços externos":"External services",
+    "O app consulta APIs públicas do Lichess e do chess.com para obter perfis, partidas e problemas. Também carrega bibliotecas, fontes e o motor Stockfish de provedores externos. Esses provedores recebem as solicitações necessárias para entregar o recurso. A conta e os dados sincronizados são armazenados no Supabase configurado pelo operador do Gambito.":"The app queries public Lichess and chess.com APIs for profiles, games and puzzles. It also loads libraries, fonts and the Stockfish engine from external providers. Those providers receive the requests needed to deliver the feature. Gambito account and synced data are stored in the Supabase project configured by the operator.",
+    "Armazenamento, exportação e exclusão":"Storage, export and deletion",
+    "Os dados locais são separados por perfil de navegador e por conta Gambito autenticada. Qualquer pessoa com acesso ao mesmo perfil do navegador pode acessar os dados locais desse perfil. “Apagar dados deste perfil neste dispositivo” remove a cópia local, mas não exclui a cópia na nuvem. A exclusão da conta Gambito remove a conta e os dados associados na nuvem; a exportação de backup permite baixar uma cópia local.":"Local data is separated by browser profile and authenticated Gambito account. Anyone with access to the same browser profile can access that profile’s local data. “Clear this profile’s data on this device” removes the local copy but not the cloud copy. Deleting a Gambito account removes the account and associated cloud data; backup export downloads a local copy.",
+    "Contato e retenção":"Contact and retention",
+    "Os dados sincronizados permanecem associados à conta até que ela seja excluída. O responsável pelo serviço deve definir e publicar os dados de identificação, contato, retenção e canal para solicitações dos titulares antes do lançamento público.":"Synced data remains associated with the account until it is deleted. The service operator must define and publish their identity, contact details, retention period and channel for data-subject requests before public launch.",
+    "Termos de uso":"Terms of use",
+    "Rascunho técnico — atualizado em 8 de dezembro de 2026. Estes termos precisam ser revisados por profissional jurídico e complementados com a identificação e o contato do operador antes da abertura ao público.":"Technical draft — updated December 8, 2026. These terms require legal review and the operator’s identity and contact details before public registration opens.",
+    "Uso do aplicativo":"Using the app",
+    "O Gambito oferece ferramentas de estudo e análise de xadrez. Avaliações do motor, estatísticas e sugestões são informativas e podem conter erros; não garantem resultados esportivos. O usuário deve respeitar as regras e os termos das plataformas externas que decidir consultar.":"Gambito provides chess study and analysis tools. Engine evaluations, statistics and suggestions are informational and may be incorrect; they do not guarantee sporting results. Users must follow the rules and terms of any external platforms they choose to access.",
+    "Contas e dados":"Accounts and data",
+    "O cadastro é opcional para usar as funções locais. O usuário é responsável por proteger suas credenciais e pode exportar seus dados, apagar a cópia local ou solicitar a exclusão da conta e dos dados associados na nuvem pelos controles disponíveis no app.":"Registration is optional for local features. Users are responsible for protecting their credentials and can export their data, clear the local copy or delete their account and associated cloud data using the app’s controls.",
+    "Serviços e licenças de terceiros":"Third-party services and licenses",
+    "O app depende de serviços e componentes de terceiros, incluindo Supabase, Lichess, chess.com, chess.js, Stockfish e as peças de xadrez Cburnett. A disponibilidade e os termos desses serviços são definidos pelos respectivos fornecedores. Os avisos de licença exibidos no app devem ser mantidos.":"The app depends on third-party services and components, including Supabase, Lichess, chess.com, chess.js, Stockfish and Cburnett chess pieces. Availability and terms are defined by their respective providers. License notices displayed in the app must be retained.",
+    "Disponibilidade e suporte":"Availability and support",
+    "O serviço pode ficar temporariamente indisponível e suas funções podem mudar. O responsável pelo Gambito deve publicar um canal de suporte e os dados legais do operador antes do lançamento comercial.":"The service may be temporarily unavailable and its features may change. The Gambito operator must publish a support channel and legal identity before commercial launch."
+  });
   trNode(document.body);
   try{renderF();renderCats();renderAll();setPuzzle(LOCAL[0])}catch(e){}
 }
 
 /* ---------- inicialização ---------- */
 (async()=>{
-  await dbOpen();
+  let user=null;
+  if(window.GambitoCloud&&GambitoCloud.configured){
+    try{user=await GambitoCloud.getUser()}
+    catch(error){cloudMsg('Não foi possível verificar a sessão: '+(error.message||'erro inesperado.'),'bad')}
+  }
+  CLOUD_STATE.user=user;
+  await dbOpen(user?.id||null);
+  DB.opened=true;
+  fLoad();
+  renderF();
+  try{OS.d=JSON.parse(profileGet('gb.opn'))||{}}catch(e){OS.d={}}
+  oRender();
+  packLoad();
   $('#pf-store').hidden=DB.persist;
   await loadPuzzles();zStats();
   P.accs=await dbAll('accounts');
-  let id='';try{id=localStorage.getItem('gb.active')||''}catch(e){}
-  try{const s=JSON.parse(localStorage.getItem('gb'));if(s&&s.n){$('#user').value=s.n;if(PLN[s.pl])$('#plat').value=s.pl}}catch(e){}
+  let id='';try{id=profileGet('gb.active')||''}catch(e){}
+  try{const s=JSON.parse(profileGet('gb'));if(s&&s.n){$('#user').value=s.n;if(PLN[s.pl])$('#plat').value=s.pl}}catch(e){}
   if(!P.accs.some(x=>x.id===id))id=P.accs[0]?.id||'';
   await loadAccount(id);
+  setupCloudAccount();
+  let recoveryFromSession=false;
+  try{recoveryFromSession=sessionStorage.getItem('gb.password-recovery')==='1';sessionStorage.removeItem('gb.password-recovery')}catch(e){}
+  const recoveryInUrl=window.GambitoCloud&&GambitoCloud.isPasswordRecovery();
+  if(recoveryFromSession||recoveryInUrl){
+    CLOUD_STATE.recovery=true;show('perfil');renderCloudAccount(user);
+  }
 })();
 show(routeFromHash(),false);
-setupCloudAccount();
 if('serviceWorker' in navigator&&/^https?:$/.test(location.protocol))addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(error=>console.error('Gambito service worker registration failed.',error)));

@@ -1,6 +1,6 @@
 # Gambito
 
-Aplicativo web progressivo (PWA) para treino de xadrez. A interface tem seis rotas: início, perfil, jogadores seguidos, análise, problemas e aberturas. As rotas usam fragmentos (`#/perfil`) para permitir links diretos e histórico de navegação sem exigir configuração de servidor — inclusive no GitHub Pages.
+Aplicativo web progressivo (PWA) para treino de xadrez. A interface tem rotas para início, perfil, jogadores seguidos, análise, problemas, aberturas, privacidade e termos. As rotas usam fragmentos (`#/perfil`) para permitir links diretos e histórico de navegação sem exigir configuração de servidor — inclusive no GitHub Pages.
 
 ## Estrutura
 
@@ -28,11 +28,13 @@ As atribuições atualmente exibidas no rodapé devem ser mantidas. Este README 
 
 O uso sem cadastro permanece disponível. Para habilitar contas Gambito por e-mail e sincronização opcional:
 
-1. Crie um projeto Supabase e aplique `supabase/migrations/20261208000000_user_cloud_data.sql` no SQL Editor.
-2. Em Authentication, habilite cadastro por e-mail/senha e configure a confirmação de e-mail e as URLs de redirecionamento para os endereços de desenvolvimento e produção.
+1. Crie um projeto Supabase e aplique as migrações em ordem: `supabase/migrations/20261208000000_user_cloud_data.sql` e `supabase/migrations/20261208190000_account_lifecycle_and_sync_limits.sql`.
+2. Em Authentication, habilite cadastro por e-mail/senha e configure a confirmação de e-mail e as URLs de redirecionamento para os endereços de desenvolvimento e produção. Inclua a URL do app com `?gambitoRecovery=1` (ou uma regra segura que a cubra) para o fluxo de recuperação de senha.
 3. Preencha `url` e `anonKey` em `supabase-config.js` com a URL do projeto e a chave pública (publishable/anon). Essa chave é entregue ao navegador; **nunca** use a `service_role` ou outra chave secreta nesse arquivo.
 4. Publique os arquivos novamente e atualize a versão do cache em `sw.js`.
 
-O botão de sincronização envia explicitamente partidas, análises, problemas, histórico de treino e contas externas do IndexedDB local para a conta autenticada. Também sincroniza a lista de jogadores seguidos e o progresso de aberturas. Na primeira sincronização, o app informa quantos registros locais serão enviados e pede confirmação. Os dados locais permanecem no dispositivo; não há envio automático. Este perfil de navegador fica vinculado à primeira conta Gambito usada para sincronizar, para evitar enviar os mesmos dados locais à conta de outra pessoa. A função SQL aceita somente os dados do usuário autenticado, e a tabela tem RLS para isolar as contas.
+Os dados locais são isolados por perfil de navegador e por conta Gambito autenticada. A sincronização é iniciada pelo usuário e inclui contas externas, partidas, análises, problemas, histórico de problemas e as preferências de jogadores seguidos e aberturas. O pacote diário, o histórico de relatórios, idioma e outras preferências locais permanecem neste dispositivo. A primeira sincronização pede confirmação; as exclusões também são sincronizadas como tombstones para impedir que registros removidos reapareçam em outro dispositivo. Para usar dados de uma versão anterior do app em uma conta autenticada, escolha explicitamente “Importar dados locais antigos”.
 
-Esta é uma base técnica, não um lançamento comercial concluído: não há cobrança, recursos Premium, painel administrativo, recuperação/remoção completa de conta nem política de conflitos e exclusão entre dispositivos para todos os cenários. Antes de abrir cadastros ao público, validar o fluxo em um projeto Supabase de teste, configurar e-mail/domínio, política de privacidade, termos, retenção e exclusão de dados.
+A função SQL aceita dados somente da conta autenticada e valida tamanho, estrutura, limite de armazenamento e frequência das gravações. A migração de ciclo de vida permite recuperação de senha e exclusão autenticada da conta e dos registros na nuvem. Antes de aplicar a migração de exclusão em um projeto com dados reais, faça e verifique um backup do banco.
+
+Esta continua sendo uma base técnica, não um lançamento comercial concluído: não há cobrança nem recursos Premium. As páginas de privacidade e termos no app são rascunhos técnicos e exigem revisão jurídica, identificação do operador, canal de contato, política de retenção e configuração correta de URLs/e-mails no Supabase antes de abrir cadastros ao público. Teste as migrações, recuperação, exclusão, RLS e sincronização em um projeto Supabase de staging antes de produção.

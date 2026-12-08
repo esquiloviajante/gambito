@@ -1,6 +1,11 @@
 (() => {
   const config = window.GAMBITO_SUPABASE_CONFIG || {};
   const sdk = window.supabase;
+  const recoveryAtLoad = (() => {
+    const url = new URL(location.href);
+    return url.searchParams.get('gambitoRecovery') === '1'
+      || new URLSearchParams(url.hash.slice(1)).get('type') === 'recovery';
+  })();
   const client = config.url && config.anonKey && sdk && typeof sdk.createClient === 'function'
     ? sdk.createClient(config.url, config.anonKey, {
         auth: {
@@ -47,7 +52,8 @@
 
   async function writeData(rows) {
     const activeClient = requireClient();
-    const maxBatchBytes = 512 * 1024;
+    const maxBatchBytes = 480 * 1024;
+    const maxRecordBytes = 256 * 1024;
     const encoder = new TextEncoder();
     let batch = [];
     let batchBytes = 0;
@@ -64,7 +70,7 @@
 
     for (const row of rows) {
       const bytes = encoder.encode(JSON.stringify(row)).length;
-      if (bytes > maxBatchBytes) {
+      if (bytes > maxRecordBytes) {
         throw new Error(`O registro ${row.collection}/${row.record_id} excede o limite de sincronização.`);
       }
       if (batch.length >= 100 || batchBytes + bytes > maxBatchBytes) await flush();
@@ -83,11 +89,46 @@
         : '',
     getUser,
     readAllData,
+    isPasswordRecovery() {
+      return recoveryAtLoad || new URL(location.href).searchParams.get('gambitoRecovery') === '1';
+    },
     signIn(email, password) {
       return requireClient().auth.signInWithPassword({ email, password });
     },
     signOut() {
-      return requireClient().auth.signOut();
+      return requireClient().auth.signOut({ scope: 'local' });
+    },
+    signOutLocal() {
+      return requireClient().auth.signOut({ scope: 'local' });
+    },
+    resetPassword(email) {
+      const redirect = new URL(location.href);
+      redirect.hash = '';
+      redirect.searchParams.set('gambitoRecovery', '1');
+      return requireClient().auth.resetPasswordForEmail(email, {
+        redirectTo: redirect.toString()
+      });
+    },
+    updatePassword(password) {
+      return requireClient().auth.updateUser({ password });
+    },
+    async deleteAccount(password) {
+      const activeClient = requireClient();
+      const { data, error: userError } = await activeClient.auth.getUser();
+      if (userError) throw userError;
+      if (!data.user || !data.user.email) {
+        throw new Error('Não foi possível confirmar o e-mail da conta.');
+      }
+
+      const { error: authError } = await activeClient.auth.signInWithPassword({
+        email: data.user.email,
+        password
+      });
+      if (authError) throw authError;
+
+      const { error } = await activeClient.rpc('delete_gambito_account');
+      if (error) throw error;
+      return data.user.id;
     },
     signUp(email, password) {
       return requireClient().auth.signUp({

@@ -16,7 +16,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&family=Young+Serif&display=swap" rel="stylesheet">
-<script src="https://cdnjs.cloudflare.com/ajax/libs/chess.js/0.10.3/chess.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/chess.js/0.10.3/chess.min.js" defer></script>
 <link rel="stylesheet" href="./styles.css">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js" defer></script>
 <script src="./supabase-config.js" defer></script>
@@ -79,7 +79,8 @@
   <div class="stack">
     <div class="card">
       <h2>Conta Gambito</h2>
-      <p class="mut">Crie uma conta para sincronizar partidas, análises e progresso entre dispositivos. O app continua gratuito e também pode ser usado sem cadastro. A primeira sincronização pede confirmação antes de enviar os dados locais; os dados não são apagados.</p>
+      <p class="mut">Crie uma conta para sincronizar partidas, análises e progresso de problemas entre dispositivos. O app continua gratuito e também pode ser usado sem cadastro. A sincronização é manual e pede confirmação antes do primeiro envio.</p>
+      <p class="mut">Dados locais são separados por perfil do navegador e conta Gambito. Quem tem acesso ao mesmo perfil do navegador também pode acessar os dados locais.</p>
       <div id="cloud-signed-out">
         <form id="cloud-auth-form">
           <div class="row">
@@ -87,6 +88,7 @@
             <input id="cloud-password" type="password" placeholder="Senha (mínimo 8 caracteres)" aria-label="Senha da conta Gambito" autocomplete="current-password" minlength="8" required style="flex:1;min-width:180px">
             <button class="btn" id="cloud-signin" type="submit">Entrar</button>
             <button class="btn alt" id="cloud-signup" type="button">Criar conta</button>
+            <button class="btn alt" id="cloud-password-reset" type="button">Esqueci a senha</button>
           </div>
         </form>
       </div>
@@ -94,9 +96,19 @@
         <p class="mut" style="margin:0 0 10px">Conectado como <b id="cloud-user"></b></p>
         <div class="row">
           <button class="btn" id="cloud-sync">Sincronizar dados com a nuvem</button>
+          <button class="btn alt" id="cloud-import-legacy">Importar dados locais antigos</button>
           <button class="btn alt" id="cloud-signout">Sair da conta Gambito</button>
         </div>
+        <div class="row" style="margin-top:10px">
+          <input id="cloud-delete-password" type="password" placeholder="Senha atual para excluir a conta" aria-label="Senha atual para excluir a conta" autocomplete="current-password" style="flex:1;min-width:180px">
+          <button class="btn alt" id="cloud-delete">Excluir conta Gambito e dados na nuvem</button>
+        </div>
       </div>
+      <form id="cloud-recovery-form" class="row" hidden style="margin-top:10px">
+        <input id="cloud-new-password" type="password" placeholder="Nova senha (mínimo 8 caracteres)" aria-label="Nova senha" autocomplete="new-password" minlength="8" required style="flex:1;min-width:180px">
+        <input id="cloud-confirm-password" type="password" placeholder="Confirme a nova senha" aria-label="Confirme a nova senha" autocomplete="new-password" minlength="8" required style="flex:1;min-width:180px">
+        <button class="btn" type="submit">Atualizar senha</button>
+      </form>
       <p class="say mut" id="cloud-message" style="margin:10px 0 0" role="status" aria-live="polite"></p>
     </div>
     <div class="card">
@@ -114,6 +126,7 @@
       <div class="row" style="margin-top:14px">
         <button class="btn alt sm" onclick="exportDB()">Exportar backup</button>
         <button class="btn alt sm" onclick="$('#imf').click()">Importar backup</button>
+        <button class="btn alt sm" id="cloud-clear-local">Apagar dados deste perfil neste dispositivo</button>
         <input type="file" id="imf" accept="application/json,.json" hidden>
       </div>
     </div>
@@ -247,7 +260,36 @@
 </section>
 
 </main>
-<footer>Peças: Cburnett (Colin M. L. Burnett), licença GPLv2+. Motor: Stockfish.js. Dados: Lichess e chess.com.</footer>
+<section id="privacidade" class="legal-page">
+  <div class="card">
+    <h1>Privacidade e dados</h1>
+    <p><b>Rascunho técnico — atualizado em 8 de dezembro de 2026.</b> Esta página descreve o comportamento atual do Gambito; não substitui revisão jurídica. A identificação do responsável e um canal de contato para solicitações de privacidade precisam ser publicados antes de abrir o cadastro ao público.</p>
+    <h2>Dados tratados</h2>
+    <p>Sem cadastro Gambito, contas externas, partidas, análises, problemas e progresso ficam no armazenamento local do navegador. O Gambito não solicita senhas do Lichess nem do chess.com. Para a conta Gambito, o Supabase processa o e-mail e a senha de autenticação; a sincronização, iniciada pelo usuário, pode enviar contas externas, partidas, análises, problemas, histórico de problemas e preferências de jogadores seguidos e aberturas.</p>
+    <p>O pacote diário, histórico de relatórios, idioma e outras preferências locais não fazem parte da sincronização atual. Se o usuário optar por importar dados de uma versão anterior, eles são mesclados no perfil Gambito ativo somente após confirmação.</p>
+    <h2>Serviços externos</h2>
+    <p>O app consulta APIs públicas do Lichess e do chess.com para obter perfis, partidas e problemas. Também carrega bibliotecas, fontes e o motor Stockfish de provedores externos. Esses provedores recebem as solicitações necessárias para entregar o recurso. A conta e os dados sincronizados são armazenados no Supabase configurado pelo operador do Gambito.</p>
+    <h2>Armazenamento, exportação e exclusão</h2>
+    <p>Os dados locais são separados por perfil de navegador e por conta Gambito autenticada. Qualquer pessoa com acesso ao mesmo perfil do navegador pode acessar os dados locais desse perfil. “Apagar dados deste perfil neste dispositivo” remove a cópia local, mas não exclui a cópia na nuvem. A exclusão da conta Gambito remove a conta e os dados associados na nuvem; a exportação de backup permite baixar uma cópia local.</p>
+    <h2>Contato e retenção</h2>
+    <p>Os dados sincronizados permanecem associados à conta até que ela seja excluída. O responsável pelo serviço deve definir e publicar os dados de identificação, contato, retenção e canal para solicitações dos titulares antes do lançamento público.</p>
+  </div>
+</section>
+<section id="termos" class="legal-page">
+  <div class="card">
+    <h1>Termos de uso</h1>
+    <p><b>Rascunho técnico — atualizado em 8 de dezembro de 2026.</b> Estes termos precisam ser revisados por profissional jurídico e complementados com a identificação e o contato do operador antes da abertura ao público.</p>
+    <h2>Uso do aplicativo</h2>
+    <p>O Gambito oferece ferramentas de estudo e análise de xadrez. Avaliações do motor, estatísticas e sugestões são informativas e podem conter erros; não garantem resultados esportivos. O usuário deve respeitar as regras e os termos das plataformas externas que decidir consultar.</p>
+    <h2>Contas e dados</h2>
+    <p>O cadastro é opcional para usar as funções locais. O usuário é responsável por proteger suas credenciais e pode exportar seus dados, apagar a cópia local ou solicitar a exclusão da conta e dos dados associados na nuvem pelos controles disponíveis no app.</p>
+    <h2>Serviços e licenças de terceiros</h2>
+    <p>O app depende de serviços e componentes de terceiros, incluindo Supabase, Lichess, chess.com, chess.js, Stockfish e as peças de xadrez Cburnett. A disponibilidade e os termos desses serviços são definidos pelos respectivos fornecedores. Os avisos de licença exibidos no app devem ser mantidos.</p>
+    <h2>Disponibilidade e suporte</h2>
+    <p>O serviço pode ficar temporariamente indisponível e suas funções podem mudar. O responsável pelo Gambito deve publicar um canal de suporte e os dados legais do operador antes do lançamento comercial.</p>
+  </div>
+</section>
+<footer>Peças: Cburnett (Colin M. L. Burnett), licença GPLv2+. Motor: Stockfish.js. Dados: Lichess e chess.com. <a href="#/privacidade" data-route="privacidade">Privacidade</a> · <a href="#/termos" data-route="termos">Termos</a></footer>
 <div id="rpt" hidden role="dialog" aria-label="Relatório do jogador"><div class="rpt-bar"><button class="btn sm" onclick="closeReport()">← Fechar</button><b>Relatório do jogador</b><button class="btn sm" onclick="repPrint()">Salvar PDF</button></div><div id="rpt-body"></div></div>
 <div id="pdock" aria-hidden="true"><i class="pdslot"></i></div>
 <div id="pawn" role="presentation" aria-hidden="true"><span class="pw-tip" id="pwtip">Arraste o peão até uma aba para navegar</span><i class="pwi p-wP"></i></div>
