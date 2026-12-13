@@ -369,7 +369,7 @@ nav [data-t] .ic{display:none}
 .rp-form{display:grid;grid-template-columns:repeat(auto-fill,minmax(15px,1fr));gap:3px;margin:12px 0 14px}
 .rp-t{height:34px;border-radius:6px;display:grid;place-items:center;font-style:normal;font-size:11px;color:rgba(255,255,255,.92);position:relative;line-height:1}
 .rp-t.W{background:#6E9B3E}.rp-t.D{background:#B9A88E}.rp-t.L{background:#C0533F}
-.rp-t s{position:absolute;top:-9px;font-size:10px;text-decoration:none}
+.rp-t .rp-clock{position:absolute;top:2px;right:2px;width:10px;height:10px;display:grid;place-items:center;border-radius:50%;background:rgba(42,27,18,.82);color:#fff;font-size:8px;line-height:1;font-style:normal;text-decoration:none}
 .rp-k{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(110px,100%),1fr));gap:10px;margin-bottom:10px}
 .rp-k div{border:1px solid var(--line);border-radius:10px;padding:10px;font-size:13px;color:var(--mut);background:#FFFCF5}
 .rp-k b{display:block;font:400 24px/1.2 'Young Serif',Georgia,serif;color:var(--ink)}
@@ -438,6 +438,11 @@ nav [data-t] .ic{display:none}
  .rp-bars{height:100px}
  .rp-cover{border-radius:18px}
  .rp-cover .wm{width:150px;height:150px}
+}
+@media(max-width:700px){
+ .rp{padding-bottom:calc(118px + env(safe-area-inset-bottom,0px))}
+ .rp-tabs{position:fixed;top:auto;right:0;bottom:0;left:0;z-index:95;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;max-width:none;margin:0;padding:8px 10px calc(8px + env(safe-area-inset-bottom,0px));overflow:visible;background:rgba(241,232,214,.96);border-top:1px solid var(--line);box-shadow:0 -8px 24px rgba(42,27,18,.14);backdrop-filter:blur(12px)}
+ .rp-tab{width:100%;min-width:0;min-height:44px;padding:8px 4px;font-size:12px;white-space:nowrap}
 }
 /* compacto: partidas, seletor da análise e problemas no celular */
 .stack{grid-template-columns:minmax(0,1fr)}

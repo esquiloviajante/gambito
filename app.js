@@ -2425,7 +2425,13 @@ function repBuild(){
   const B=[['até 20',0,20],['21–30',21,30],['31–40',31,40],['41–60',41,60],['61+',61,999]].map(([l,lo,hi])=>[l,wdl(gs.filter(g=>mvs(g)>=lo&&mvs(g)<=hi))]),mxB=Math.max(...B.map(x=>x[1].n),1);
   const hist=B.map(([l,r])=>`<div class="rp-hr"><span>${l}</span><div class="rp-hb" style="width:${Math.max(r.n?6:0,r.n/mxB*100)}%"><i style="flex:${r.W};background:#6E9B3E"></i><i style="flex:${r.D};background:#B9A88E"></i><i style="flex:${r.L};background:#C0533F"></i></div><small class="mut">${r.n}</small></div>`).join('');
   /* forma e rating */
-  const form=gs.map(g=>`<i class="rp-t ${g.res}" title="${RL[g.res]} contra ${esc(g.opp)}">${g.col==='w'?'○':'●'}${g.term==='time'&&g.res==='L'?'<s>⏱</s>':''}</i>`).join('');
+  const form=gs.map(g=>{
+    const timed=g.term==='time'&&g.res==='L';
+    const result=IS_EN?({W:'Win',D:'Draw',L:'Loss'}[g.res]):({W:'Vitória',D:'Empate',L:'Derrota'}[g.res]);
+    const color=IS_EN?(g.col==='w'?'White':'Black'):(g.col==='w'?'as brancas':'as pretas');
+    const label=IS_EN?`${result} as ${color} against ${g.opp}${timed?' · lost on time':''}`:`${result} com ${color} contra ${g.opp}${timed?' · derrota por tempo':''}`;
+    return `<i class="rp-t ${g.res}" role="img" aria-label="${esc(label)}" title="${esc(label)}">${g.col==='w'?'○':'●'}${timed?'<span class="rp-clock" aria-hidden="true">⏱</span>':''}</i>`;
+  }).join('');
   const sv=rt.map(g=>g.mr);let spark='';
   if(sv.length>1){const W=600,H=130,lo=Math.min(...sv),hi=Math.max(...sv),pd=Math.max(6,(hi-lo)*.15),L=lo-pd,Hh=hi+pd,X=i=>8+i/(sv.length-1)*(W-16),Y=v=>H-8-(v-L)/(Hh-L)*(H-16),pts=sv.map((v,i)=>X(i).toFixed(1)+' '+Y(v).toFixed(1)),iMx=sv.indexOf(hi),iMn=sv.indexOf(lo);
     spark=`<svg viewBox="0 0 ${W} ${H}" class="pf-chart" role="img" aria-label="Evolução do rating de ${r0} para ${r1}"><defs><linearGradient id="rpg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#C98E1A" stop-opacity=".45"/><stop offset="1" stop-color="#C98E1A" stop-opacity="0"/></linearGradient></defs><path d="M${pts.join(' L')} L${X(sv.length-1)} ${H} L${X(0)} ${H}Z" fill="url(#rpg)"/><path d="M${pts.join(' L')}" fill="none" stroke="#7A5233" stroke-width="2.5" stroke-linejoin="round"/><circle cx="${X(iMx)}" cy="${Y(hi)}" r="5" fill="#4F6B3A" stroke="#fff" stroke-width="2"/><text x="${X(iMx)}" y="${Y(hi)-9}" text-anchor="middle" font-size="12" font-weight="700" fill="#4F6B3A">${hi}</text><circle cx="${X(iMn)}" cy="${Y(lo)}" r="5" fill="#C0533F" stroke="#fff" stroke-width="2"/><text x="${X(iMn)}" y="${Y(lo)+19}" text-anchor="middle" font-size="12" font-weight="700" fill="#C0533F">${lo}</text></svg>`}
@@ -2519,9 +2525,9 @@ function repBuild(){
   return `<div class="rp">
   <div class="rp-tabs no-print" role="tablist" aria-label="Seções do relatório">${[['resumo','Resumo'],['desempenho','Desempenho'],['jogo','Seu jogo'],['ab','Aberturas'],['plano','Plano'],['all','Ver tudo']].map(([i,l],q)=>`<button type="button" role="tab" class="rp-tab${q===0?' on':''}" data-rt="${i}" aria-selected="${q===0}">${l}</button>`).join('')}</div>
   <div class="rp-pane" data-p="resumo"><div class="rp-cover" id="rp-resumo"><i class="wm p-w${key}"></i>
-    <div class="rp-kick">♞ GAMBITO · RELATÓRIO DO JOGADOR</div>
+    <div class="rp-kick">♞ GAMBITO · RELATÓRIO DE DESEMPENHO</div>
     <h1>${esc(a.name)}</h1>
-    <div class="rp-chips"><span>${PLN[a.pl]}</span><span>${SPN[sp]}</span><span>${N} partidas</span><span>${d1} – ${d2}</span></div>
+    <div class="rp-chips"><span>${PLN[a.pl]}</span><span>${SPN[sp]}</span><span>Amostra: ${N} partidas analisadas</span><span>${d1} – ${d2}</span><span>Gerado em ${fmtDate(Date.now())}</span></div>
     <div class="rp-cv"><div class="rp-score">${rpRing(gi,'#E0A43A','rgba(255,255,255,.18)')}<div><small>ÍNDICE GAMBITO</small><b>${tier}</b><span>${gi} de 100</span></div></div>
       <ul class="rp-head"><li><b>${pc(sc)}%</b> de pontuação em ${N} partidas${dR!=null?`, rating ${dR>0?'+':''}${dR}`:''}.</li><li>Ponto mais forte: <b>${top.n}</b> (${top.v}/100).</li><li>Maior oportunidade: <b>${low.n}</b> (${low.v}/100).</li></ul></div></div>
   <section class="rp-sec rp-rec-sec" id="rp-rec"><h2 class="rp-h"><span class="rp-n">♞</span>Treino recomendado</h2><p class="rp-sub">Temas escolhidos a partir dos padrões observados nas suas partidas. Use como orientação, não como diagnóstico.</p><div class="rp-recs">${puzzleRecCards}</div></section>
@@ -2574,20 +2580,38 @@ function repDoc(){
   const fonts=[...document.querySelectorAll('link[rel=stylesheet]')].map(l=>'<link rel="stylesheet" href="'+l.href+'">').join('');
   const reportTitle=IS_EN?'Gambito Player Report':'Relatório Gambito';
   const source=$('#rpt-body'),pick=id=>{const e=source.querySelector(id);return e?e.outerHTML:''};
-  const labels=IS_EN?['Player snapshot','Performance','Game profile','Openings & analysis','Training plan']:['Visão do jogador','Desempenho','Perfil de jogo','Aberturas e análise','Plano de treino'];
+  const labels=IS_EN?['Report cover','Player profile','Performance','Game profile','Openings & analysis','Training plan']:['Capa do relatório','Perfil do jogador','Desempenho','Perfil de jogo','Aberturas e análise','Plano de treino'];
   const meta=RP_LAST||{},period=meta.period||'',name=meta.name||'';
-  const page=(i,body)=>`<article class="rp-print-page"><header class="rp-page-head"><b>♞ GAMBITO</b><span>${esc(labels[i-1])}</span></header><div class="rp-page-body">${body}</div><footer class="rp-page-foot"><span>${esc(name)} · ${meta.N||0} ${IS_EN?'games':'partidas'} · ${esc(period)}</span><b>${String(i).padStart(2,'0')} / 05</b></footer></article>`;
+  const page=(i,body,cover=false)=>`<article class="rp-print-page${cover?' rp-print-cover':''}"><header class="rp-page-head"><b>♞ GAMBITO</b><span>${esc(labels[i-1])}</span></header><div class="rp-page-body">${body}</div><footer class="rp-page-foot"><span>${esc(name)} · ${meta.N||0} ${IS_EN?'games':'partidas'} · ${esc(period)}</span><b>${String(i).padStart(2,'0')} / 06</b></footer></article>`;
   const PR=`@page{size:A4;margin:0}
     html,body{width:210mm;margin:0!important;padding:0!important;background:#fff!important;color:#29241e;font:9pt/1.35 Arial,Helvetica,sans-serif}
     .rpdoc{width:210mm;max-width:none;margin:0;padding:0;background:#fff}
     .rpdoc .rp{width:auto;max-width:none;margin:0;padding:0;box-sizing:border-box}
     .rp-print-page{width:210mm;height:297mm;display:flex;flex-direction:column;overflow:hidden;position:relative;padding:10mm 13mm 9mm;background:#FFFCF5;break-after:page;page-break-after:always;box-sizing:border-box}
     .rp-print-page:last-child{break-after:auto;page-break-after:auto}
+    .rpdoc .rp-print-cover{background:#2A1B12;color:#F3E9D6}
+    .rpdoc .rp-print-cover .rp-page-head{color:#EADBBF;border-color:rgba(243,233,214,.24)}
+    .rpdoc .rp-print-cover .rp-page-head b,.rpdoc .rp-print-cover .rp-page-foot b{color:#E0A43A}
+    .rpdoc .rp-print-cover .rp-page-foot{border-color:rgba(243,233,214,.24);color:#D5C2A2}
+    .rpdoc .rp-print-cover .rp-page-body{display:flex;align-items:center}
+    .rpdoc .rp-print-cover .rp-cover{width:100%;height:100%;display:flex;flex-direction:column;justify-content:center;position:relative;overflow:hidden;border:0;border-radius:0;margin:0;padding:12mm 10mm;background:transparent!important}
+    .rpdoc .rp-print-cover .rp-cover::before{opacity:.42}
+    .rpdoc .rp-print-cover .rp-cover .wm{width:58mm;height:58mm;right:0;bottom:-6mm;opacity:.1}
+    .rpdoc .rp-print-cover .rp-cover h1{font-size:38pt;margin:4mm 0 6mm}
+    .rpdoc .rp-print-cover .rp-kick{font-size:10pt}
+    .rpdoc .rp-print-cover .rp-chips{gap:3mm}
+    .rpdoc .rp-print-cover .rp-chips span{font-size:9pt;padding:2mm 4mm}
+    .rpdoc .rp-print-cover .rp-cv{grid-template-columns:42mm 1fr;gap:8mm;margin-top:12mm}
+    .rpdoc .rp-print-cover .rp-score svg{width:38mm;height:38mm}
+    .rpdoc .rp-print-cover .rp-score b{font-size:22pt}
+    .rpdoc .rp-print-cover .rp-head{grid-template-columns:1fr;gap:3mm}
+    .rpdoc .rp-print-cover .rp-head li{font-size:10pt;padding:4mm 5mm}
     .rpdoc .rp-page-head{height:8mm;flex:none;display:flex;align-items:flex-start;justify-content:space-between;position:static;z-index:auto;background:transparent;padding:0;gap:0;border-bottom:1px solid #DCCBAE;margin-bottom:4mm;color:#3A2519;font-size:8pt;letter-spacing:.1em;text-transform:uppercase}
     .rp-page-head b{font:700 9pt Figtree,Arial,sans-serif;color:#7A5233}
     .rp-page-body{flex:1;min-height:0}
-    .rp-page-foot{height:7mm;flex:none;display:flex;justify-content:space-between;align-items:flex-end;border-top:1px solid #DCCBAE;margin-top:3mm;padding-top:2mm;color:#7B6551;font-size:7pt}
-    .rp-page-foot b{color:#7A5233;letter-spacing:.1em}
+    .rpdoc .rp-page-foot{height:auto;min-height:10mm;flex:none;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:5mm;align-items:end;max-width:none;margin:3mm 0 0;padding:2.5mm 0 0;box-sizing:border-box;border-top:1px solid #DCCBAE;color:#7B6551;font-size:7pt;line-height:1.3}
+    .rpdoc .rp-page-foot span{display:block;min-width:0;line-height:1.3;overflow-wrap:anywhere}
+    .rpdoc .rp-page-foot b{justify-self:end;align-self:end;margin:0;color:#7A5233;letter-spacing:.1em;white-space:nowrap}
     .rpdoc .rp-sec{display:block!important;background:#fff;border:1px solid #ded8ce;border-radius:3mm;padding:4mm;margin:0 0 3mm;box-shadow:none;break-inside:avoid}
     .rpdoc .rp-h{font-size:14pt;margin:0 0 1mm}
     .rpdoc .rp-n{width:7mm;height:7mm;border-radius:1.5mm;font-size:10pt}
@@ -2665,7 +2689,7 @@ function repDoc(){
     .rpdoc .no-print,#rp-share,.rpdoc .rp-tabs{display:none!important}
     .rpdoc .rp-cover,.rpdoc .rp-rec,.rpdoc .rp-sec,.rpdoc .rp-day,.rpdoc .rp-op,.rpdoc .rp-card,.rpdoc .rp-trait,.rpdoc .rp-box,.rpdoc .rp-qk{break-inside:avoid}
     *{-webkit-print-color-adjust:exact;print-color-adjust:exact}`;
-  const body=`<main class="rp"><article class="rp-print-page"><header class="rp-page-head"><b>♞ GAMBITO</b><span>${esc(labels[0])}</span></header><div class="rp-page-body">${pick('#rp-resumo')} ${pick('#rp-estilo')}</div><footer class="rp-page-foot"><span>${esc(name)} · ${meta.N||0} ${IS_EN?'games':'partidas'} · ${esc(period)}</span><b>01 / 05</b></footer></article>${page(2,`${pick('#rp-forma')} ${pick('#rp-skills')} ${pick('#rp-evol')}`)}${page(3,pick('#rp-jogo'))}${page(4,`${pick('#rp-ab')} ${pick('#rp-pdf-mistakes')}`)}${page(5,`${pick('#rp-rec')} ${pick('#rp-sw')} ${pick('#rp-plano')} ${pick('.rp-foot')}`)}</main>`;
+  const body=`<main class="rp">${page(1,pick('#rp-resumo'),true)}${page(2,`${pick('#rp-estilo')} ${pick('#rp-rec')}`)}${page(3,`${pick('#rp-forma')} ${pick('#rp-skills')} ${pick('#rp-evol')}`)}${page(4,pick('#rp-jogo'))}${page(5,`${pick('#rp-ab')} ${pick('#rp-pdf-mistakes')}`)}${page(6,`${pick('#rp-sw')} ${pick('#rp-plano')} ${pick('.rp-foot')}`)}</main>`;
   return '<!doctype html><html lang="'+(IS_EN?'en':'pt-BR')+'"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+esc(reportTitle+' · '+name)+'</title>'+fonts+'<style>'+css+'</style><style>'+PR+'</style></head><body class="rpdoc">'+body+'</body></html>';
 }
 function repOpenBlob(doc){const u=URL.createObjectURL(new Blob([doc],{type:'text/html'}));window.open(u,'_blank');setTimeout(()=>URL.revokeObjectURL(u),60000)}
