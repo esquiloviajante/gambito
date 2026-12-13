@@ -13,6 +13,10 @@ function inBook(fen){
   if(!BOOKSET){BOOKSET=new Set();let v=0;BOOK_RAW.split(',').forEach(t=>{v+=parseInt(t,36);BOOKSET.add(v>>>0)})}
   return BOOKSET.has(fnv(fen.split(' ').slice(0,3).join(' ')));
 }
+function openPlatformAccount(){
+  show('perfil');
+  setTimeout(()=>{const u=$('#user');if(u)u.focus()},60);
+}
 const CL={
   brilliant:{n:'Brilhante',s:'!!',c:'#1BACA6',t:'é um lance brilhante'},
   great:{n:'Ótimo',s:'!',c:'#5C8BB0',t:'é um ótimo lance'},
@@ -30,9 +34,11 @@ function san(fen,u,n=4){const g=new Chess(fen),o=[];for(const x of u.split(' ').
 
 /* ---------- tabuleiro ---------- */
 function Board(el,onMove){
-  const b={g:new Chess(),sel:null,moves:[],last:null,hint:null,flip:false,lock:false,badge:null,arrow:null,pend:null,mark:null};
+  const b={g:new Chess(),sel:null,moves:[],last:null,hint:null,flip:false,lock:false,badge:null,arrow:null,pend:null,mark:null,focusSq:'e1'};
+  el.setAttribute('role',onMove?'group':'img');
+  el.setAttribute('aria-label',onMove?(IS_EN?'Chessboard. Use arrow keys to navigate, then Enter or Space to select a square.':'Tabuleiro de xadrez. Use as setas para navegar e Enter ou Espaço para selecionar uma casa.'):(IS_EN?'Sample chessboard':'Tabuleiro de exemplo'));
   b.draw=()=>{
-    const rows=b.g.board();let h='';
+    const restoreFocus=el.contains(document.activeElement),rows=b.g.board();let h='';
     for(let r=0;r<8;r++)for(let c=0;c<8;c++){
       const rr=b.flip?7-r:r,cc=b.flip?7-c:c,f='abcdefgh'[cc],rk=8-rr,sq=f+rk,p=rows[rr][cc];
       let cls='sq '+((rr+cc)%2?'d':'l');
@@ -43,8 +49,9 @@ function Board(el,onMove){
       if(b.mark&&b.mark.sq===sq)cls+=b.mark.ok?' mk-y':' mk-n';
       const t=b.moves.find(m=>m.to===sq);
       if(t)cls+=(t.captured||t.flags.includes('e'))?' cap':' dot';
-      h+=`<div class="${cls}" data-sq="${sq}">`+(c===0?`<i class="co rk">${rk}</i>`:'')+(r===7?`<i class="co fl">${f}</i>`:'')+
-        (p?`<b class="pc p-${p.color}${p.type.toUpperCase()}"></b>`:'')+(b.badge&&b.badge.sq===sq?bdg(b.badge.c,1):'')+(b.mark&&b.mark.sq===sq?`<span class="bd mk ${b.mark.ok?'y':'n'}">${b.mark.ok?'✓':'✕'}</span>`:'')+'</div>';
+      const piece=p?(IS_EN?{w:'white',b:'black'}[p.color]+' '+{p:'pawn',n:'knight',b:'bishop',r:'rook',q:'queen',k:'king'}[p.type]:{w:'brancas',b:'pretas'}[p.color]+' '+{p:'peão',n:'cavalo',b:'bispo',r:'torre',q:'dama',k:'rei'}[p.type]):(IS_EN?'empty':'vazia');
+      h+=(onMove?`<button type="button" class="${cls}" data-sq="${sq}" aria-label="${sq}, ${piece}" tabindex="${sq===b.focusSq?'0':'-1'}">`:`<div class="${cls}" aria-hidden="true">`)+(c===0?`<i class="co rk">${rk}</i>`:'')+(r===7?`<i class="co fl">${f}</i>`:'')+
+        (p?`<b class="pc p-${p.color}${p.type.toUpperCase()}"></b>`:'')+(b.badge&&b.badge.sq===sq?bdg(b.badge.c,1):'')+(b.mark&&b.mark.sq===sq?`<span class="bd mk ${b.mark.ok?'y':'n'}">${b.mark.ok?'✓':'✕'}</span>`:'')+(onMove?'</button>':'</div>');
     }
     if(b.arrow){
       const P=s=>{const ci='abcdefgh'.indexOf(s[0]),rk=+s[1];return [(b.flip?7-ci:ci)+.5,(b.flip?rk-1:8-rk)+.5]};
@@ -52,16 +59,40 @@ function Board(el,onMove){
       h+=`<svg class="ov" viewBox="0 0 8 8"><defs><marker id="ah" markerWidth="3.2" markerHeight="4" refX="1.6" refY="2" orient="auto"><path d="M0,0 L3.2,2 L0,4z" fill="#6E9B3E"/></marker></defs><line x1="${x1}" y1="${y1}" x2="${x2-ux*.32}" y2="${y2-uy*.32}" stroke="#6E9B3E" stroke-width=".17" stroke-linecap="round" opacity=".85" marker-end="url(#ah)"/></svg>`;
     }
     el.innerHTML=h;
+    if(restoreFocus){const focus=el.querySelector(`[data-sq="${b.focusSq}"]`);if(focus)focus.focus({preventScroll:true})}
   };
   const promoUI=()=>{
-    const w=b.g.turn(),nm={q:'dama',r:'torre',b:'bispo',n:'cavalo'};
+    const w=b.g.turn(),nm=IS_EN?{q:'queen',r:'rook',b:'bishop',n:'knight'}:{q:'dama',r:'torre',b:'bispo',n:'cavalo'};
     el.insertAdjacentHTML('beforeend',`<div class="promo">${['q','r','b','n'].map(t=>`<button class="pm" data-pr="${t}" aria-label="Promover para ${nm[t]}"><b class="pc p-${w}${t.toUpperCase()}"></b></button>`).join('')}</div>`);
+    const first=el.querySelector('.pm');if(first)first.focus();
   };
   b.tryMove=(from,to)=>{
     const c=b.moves.filter(m=>m.from===from&&m.to===to);if(!c.length)return false;
     if(c[0].promotion){b.pend=c;promoUI();return true}
     b.sel=null;b.moves=[];onMove(c[0]);return true;
   };
+  el.addEventListener('keydown',e=>{
+    const cell=e.target.closest('.sq');if(!cell)return;
+    const cells=[...el.querySelectorAll('.sq')],index=cells.indexOf(cell),row=Math.floor(index/8),col=index%8;
+    const next={ArrowLeft:col?index-1:index,ArrowRight:col<7?index+1:index,ArrowUp:row?index-8:index,ArrowDown:row<7?index+8:index}[e.key];
+    if(next!==undefined){e.preventDefault();e.stopPropagation();b.focusSq=cells[next].dataset.sq;cells[next].focus();return}
+    if(e.key!=='Enter'&&e.key!==' ')return;
+    e.preventDefault();e.stopPropagation();
+    const sq=cell.dataset.sq;
+    if(b.lock||!onMove)return;
+    if(b.sel&&b.sel!==sq){b.focusSq=sq;if(b.tryMove(b.sel,sq)){const target=el.querySelector(`[data-sq="${sq}"]`);if(target)target.focus();return}}
+    const p=b.g.get(sq);
+    if(p&&p.color===b.g.turn()){b.sel=sq;b.moves=b.g.moves({square:sq,verbose:true})}
+    else if(b.sel||b.moves.length){b.sel=null;b.moves=[]}
+    b.focusSq=sq;b.draw();
+    const target=el.querySelector(`[data-sq="${sq}"]`);if(target)target.focus();
+  });
+  el.addEventListener('click',e=>{
+    const pm=e.target.closest('.pm');if(!pm||!b.pend)return;
+    const m=b.pend.find(x=>x.promotion===pm.dataset.pr);
+    b.pend=null;b.sel=null;b.moves=[];
+    if(m)onMove(m);else b.draw();
+  });
   if(onMove)el.classList.add('live');
   let dr=null;
   el.addEventListener('pointerdown',e=>{
@@ -76,6 +107,7 @@ function Board(el,onMove){
     if(b.lock||!onMove)return;
     const s=e.target.closest('.sq');if(!s)return;
     const sq=s.dataset.sq;
+    b.focusSq=sq;
     if(b.sel&&b.sel!==sq&&b.tryMove(b.sel,sq))return;
     const p=b.g.get(sq);
     if(p&&p.color===b.g.turn()){
@@ -251,6 +283,7 @@ function go(i){
   const k=A.i,a=A;
   AB.g=new Chess(A.f[k]);const m=A.h[k-1];AB.last=m?[m.from,m.to]:null;
   paint();renderList();updateCur();
+  if(!A.h.length)return;
   if(!vis())return; // só liga o motor quando a aba está visível
   Promise.all([getE(k),k?getE(k-1):0]).then(()=>{if(A===a&&!A.v&&A.i===k)paint()});
 }
@@ -403,8 +436,6 @@ document.addEventListener('keydown',e=>{
   const k={ArrowRight:()=>step(1),ArrowLeft:()=>step(-1),Home:()=>jump('start'),End:()=>jump('end'),Escape:()=>exitV()}[e.key];
   if(k){e.preventDefault();k()}
 });
-loadPGN(SAMPLE);
-
 /* ---------- problemas (núcleo do solver) ---------- */
 const THN={mate:'Mate (qualquer)',mateIn1:'Mate em 1',mateIn2:'Mate em 2',mateIn3:'Mate em 3',mateIn4:'Mate em 4',mateIn5:'Mate em 5 ou mais',
   backRankMate:'Mate do corredor',smotheredMate:'Mate sufocado',anastasiaMate:'Mate de Anastácia',arabianMate:'Mate árabe',bodenMate:'Mate de Boden',
@@ -428,19 +459,20 @@ const LOCAL=[
 let PZ=null,streak=0;
 const PB=Board($('#pb'),m=>attempt(m));
 const say=(t,c)=>{const f=$('#psay');f.textContent=t;f.className='fb '+(c||'')};
-function setPuzzle(p){
+function setPuzzle(p,focus=false){
   if(PZ&&PZ.fail&&!PZ.logged)recordResult(PZ); // errou e seguiu em frente: conta como erro
   PZ={...p,s:0,fail:false,t0:Date.now(),logged:false};PB.g=new Chess(p.fen);PB.flip=PB.g.turn()==='b';PB.sel=PB.hint=null;PB.last=p.last||null;PB.moves=[];PB.badge=null;PB.lock=false;PB.pend=null;PB.mark=null;resetFx();
   $('#pt').textContent=p.t||'Problema tático';
   $('#ptags').innerHTML=(p.th||[]).filter(x=>!META.includes(x)).slice(0,6).map(x=>`<span class="tag">${esc(THN[x]||x)}</span>`).join('')+(p.r?`<span class="tag">nível ${p.r}</span>`:'');
   say((PB.g.turn()==='w'?'Vez das brancas: ':'Vez das pretas: ')+'encontre o melhor lance.');$('#psol').textContent='';PB.draw();
+  if(focus)focusPuzzleBoard();
 }
 function finish(){
   PB.lock=true;PB.sel=null;PB.moves=[];PB.draw();
   if(PZ.fail)say('Resolvido, mas com erro ou ajuda. Vai para a revisão.','ok');
   else{say('Problema resolvido!','ok');$('#stk').textContent=++streak;cheer()}
   $('#pnext').classList.add('pulse');
-  if(PZ.src==='lichess')$('#psol').innerHTML=`<a href="https://lichess.org/training/${esc(PZ.id)}" target="_blank" rel="noopener">Ver este problema no Lichess</a>`;
+  if(PZ.src==='lichess'||PZ.src==='catalog')$('#psol').innerHTML=`<a href="https://lichess.org/training/${esc(PZ.id)}" target="_blank" rel="noopener">Ver este problema no Lichess</a>`;
   recordResult();
 }
 function attempt(m){
@@ -484,7 +516,14 @@ function resetFx(){
   const n=$('#pnext');if(n)n.classList.remove('pulse');
 }
 function hint(){if(!PZ||PZ.s>=PZ.sol.length||PB.lock)return;PB.hint=PZ.sol[PZ.s].slice(0,2);PB.draw()}
-function sol(){if(PZ&&PZ.s<PZ.sol.length){PZ.fail=true;streak=0;$('#stk').textContent=0;$('#psol').textContent='Solução: '+san(PB.g.fen(),PZ.sol.slice(PZ.s).join(' '),6)}}
+function sol(){
+  if(!PZ||PZ.s>=PZ.sol.length)return;
+  if(!confirm('Ver a solução conta como tentativa com ajuda e zera a sequência atual. Mostrar?'))return;
+  PZ.fail=true;streak=0;$('#stk').textContent=0;
+  $('#psol').textContent='Solução: '+san(PB.g.fen(),PZ.sol.slice(PZ.s).join(' '),6);
+  say('Solução revelada. Esta tentativa será registrada com ajuda e sua sequência foi zerada.','bad');
+  recordResult();
+}
 setPuzzle(LOCAL[0]);
 
 /* =====================================================================
@@ -586,7 +625,7 @@ async function dbClearLocal(){
 
 /* ---------- estado ---------- */
 const CLOUD_STATE={user:null,busy:false,unsubscribe:null,recovery:false};
-const P={accs:[],cur:null,games:[],an:new Map(),ids:new Set(),busy:false,cancel:false,note:null,qa:null,qnote:null,
+const P={accs:[],cur:null,games:[],an:new Map(),ids:new Set(),busy:false,connecting:false,cancel:false,note:null,qa:null,qnote:null,
   f:{speed:'all',period:'all',col:'all',rated:'all'},opc:new Map(),opm:{tab:'eng'},opmRes:null,opmBusy:null,rf:'all',op:null,opAll:false,chart:null,show:30,bn:'3',bs:'250'};
 
 /* ---------- rede ---------- */
@@ -685,7 +724,7 @@ const errMsg=e=>e&&e.message==='rate'?'Limite de requisições atingido. Aguarde
   e&&e.message==='notfound'?'Usuário não encontrado. Confira o nome e a plataforma.':
   'A conexão falhou. Verifique a internet e tente de novo; o que já foi baixado foi salvo.';
 async function runSync(mode,limit){
-  const a=P.cur;if(!a||P.busy)return;
+  const a=P.cur;if(!a||P.busy||P.connecting)return;
   if(mode==='sync'&&!P.games.length){mode='older';limit=limit||100}
   limit=limit||200;
   P.busy=true;P.cancel=false;P.note=null;renderPerfil();setSync('Conectando…',0);
@@ -767,11 +806,12 @@ const cloudMsg=(text,kind='mut')=>{
 function renderCloudAccount(user){
   CLOUD_STATE.user=user;
   if(!user)CLOUD_STATE.recovery=false;
-  $('#cloud-signed-out').hidden=!!user;
+  const configured=!!(window.GambitoCloud&&GambitoCloud.configured);
+  $('#cloud-signed-out').hidden=!!user||!configured;
   $('#cloud-signed-in').hidden=!user;
   $('#cloud-recovery-form').hidden=!CLOUD_STATE.recovery;
   if(user)$('#cloud-user').textContent=user.email||user.id;
-  if(!user&&window.GambitoCloud&&!GambitoCloud.configured)cloudMsg(GambitoCloud.configurationMessage,'bad');
+  if(!configured)cloudMsg('A conta Gambito e a sincronização na nuvem ainda não estão disponíveis. Suas partidas e seu progresso continuam salvos neste navegador.','mut');
 }
 async function localCloudRecords(){
   const rows=[];
@@ -1035,7 +1075,10 @@ function setupCloudAccount(){
     try{const {error}=await GambitoCloud.signOut();if(error)throw error;renderCloudAccount(null);cloudMsg('Você saiu da conta Gambito. Os dados deste perfil ficam isolados neste dispositivo.','ok')}
     catch(error){cloudMsg('Não foi possível sair da conta: '+(error.message||'erro inesperado.'),'bad')}
   });
-  if(!window.GambitoCloud)return cloudMsg('O módulo de contas não foi carregado. Recarregue o app.','bad');
+  if(!window.GambitoCloud){
+    $('#cloud-auth-form').hidden=true;
+    return cloudMsg('A conta Gambito e a sincronização na nuvem ainda não estão disponíveis. Suas partidas e seu progresso continuam salvos neste navegador.','mut');
+  }
   if(IS_EN){
     Object.assign(TR,{
       'Conta Gambito':'Gambito account',
@@ -1118,19 +1161,21 @@ function setupCloudAccount(){
 }
 async function connect(){
   const n=$('#user').value.trim().replace(/^@/,''),pl=$('#plat').value;
-  if(!n||P.busy)return;
-  cmsg('Conectando…');
-  let pr;
-  try{pr=await (pl==='lichess'?profLic:profChc)(n)}catch(e){return cmsg(errMsg(e),'bad')}
-  const id=pl+':'+pr.name.toLowerCase();
-  let a=P.accs.find(x=>x.id===id);const novo=!a;
-  a=Object.assign(a||{id,pl,addedAt:Date.now(),arch:{}},{name:pr.name,url:pr.url,avatar:pr.avatar,ratings:pr.ratings});
-  if(novo)P.accs.push(a);
-  try{await dbPut('accounts',a)}catch(e){return cmsg('Não foi possível salvar a conta no armazenamento local.','bad')}
-  try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}
-  cmsg('Conectado como '+pr.name+'.','ok');
-  await loadAccount(id);
-  await runSync(P.games.length?'sync':'older',+$('#imp').value||300);
+  if(!n||P.busy||P.connecting)return;
+  P.connecting=true;renderPerfil();cmsg('Consultando perfil…');
+  try{
+    const pr=await (pl==='lichess'?profLic:profChc)(n),id=pl+':'+pr.name.toLowerCase();
+    let a=P.accs.find(x=>x.id===id);const novo=!a;
+    a=Object.assign(a||{id,pl,addedAt:Date.now(),arch:{}},{name:pr.name,url:pr.url,avatar:pr.avatar,ratings:pr.ratings});
+    if(novo)P.accs.push(a);
+    try{await dbPut('accounts',a)}catch(e){throw new Error('Não foi possível salvar a conta no armazenamento local.')}
+    try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}
+    cmsg('Conectado como '+pr.name+'.','ok');
+    P.connecting=false;renderPerfil();
+    await loadAccount(id);
+    await runSync(P.games.length?'sync':'older',+$('#imp').value||300);
+  }catch(e){cmsg(e&&e.message==='Não foi possível salvar a conta no armazenamento local.'?e.message:errMsg(e),'bad')}
+  finally{P.connecting=false;renderPerfil()}
 }
 $('#cbtn').onclick=connect;$('#user').onkeydown=e=>{if(e.key==='Enter')connect()};
 async function loadAccount(id){
@@ -1169,7 +1214,7 @@ async function removeAcc(){
 }
 async function exportDB(){
   const profileData={};
-  const allowed=['gb.pack','gb.packhist','gb.pawn','gb.onb'];
+  const allowed=['gb.pack','gb.packhist','gb.onb'];
   const prefix=profileStorageKey('');
   for(let i=0;i<localStorage.length;i++){
     const storedKey=localStorage.key(i);
@@ -1263,7 +1308,7 @@ async function analyzeRecord(g,ms,tick){
   return {id:g.id,acc:g.acc,t:g.t,col:g.col,v:2,bk:1,eng:SF.name,ms,...summarize(a,g.col),E:a.E.map(packE)};
 }
 async function batchAnalyze(){
-  if(P.busy||!P.cur)return;
+  if(P.busy||P.connecting||!P.cur)return;
   const n=+P.bn,ms=+P.bs,todo=viewGames().filter(g=>!P.an.has(g.id)&&g.ply>=6).slice(0,n);
   if(!todo.length){P.note={t:'Não há partidas pendentes neste filtro.',c:'mut'};return renderPerfil()}
   P.busy=true;P.cancel=false;P.note=null;P.qnote=null;P.qa={t:'Carregando o Stockfish…',f:0};renderPerfil();
@@ -1519,8 +1564,11 @@ function gameItem(g){
 
 /* ---------- renderização ---------- */
 function renderAccs(){
-  $('#pf-accs').innerHTML=P.accs.map(a=>`<button class="pf-pill${P.cur&&P.cur.id===a.id?' on':''}" aria-pressed="${!!P.cur&&P.cur.id===a.id}" data-id="${esc(a.id)}" onclick="loadAccount(this.dataset.id)"${P.busy?' disabled':''}>${esc(a.name)} · ${PLN[a.pl]}</button>`).join('');
-  $('#cbtn').disabled=P.busy;
+  $('#pf-accs').innerHTML=P.accs.map(a=>`<button class="pf-pill${P.cur&&P.cur.id===a.id?' on':''}" aria-pressed="${!!P.cur&&P.cur.id===a.id}" data-id="${esc(a.id)}" onclick="loadAccount(this.dataset.id)"${P.busy||P.connecting?' disabled':''}>${esc(a.name)} · ${PLN[a.pl]}</button>`).join('');
+  $('#cbtn').disabled=P.busy||P.connecting;
+  $('#user').disabled=P.busy||P.connecting;
+  $('#plat').disabled=P.busy||P.connecting;
+  $('#imp').disabled=P.busy||P.connecting;
 }
 /* ---------- o que treinar agora ---------- */
 function opmCalc(M){
@@ -1563,7 +1611,7 @@ function renderPerfil(){
   const el=$('#pf-main'),a=P.cur;
   if(!a){el.innerHTML=`<div class="card"><h2>Nenhuma conta conectada</h2><p class="mut" style="margin:0">Informe seu usuário acima. Importamos suas partidas mais recentes, guardamos tudo aqui no navegador e mostramos ratings, aberturas, resultados e a qualidade do seu jogo.</p></div>`;return}
   if(P.f.speed!=='all'&&!P.games.some(g=>g.sp===P.f.speed))P.f.speed='all';
-  const gs=viewGames(),all=wdl(gs),st=streaks(gs),dis=P.busy?' disabled':'';
+  const gs=viewGames(),all=wdl(gs),st=streaks(gs),dis=P.busy||P.connecting?' disabled':'';
   const sel=(v,o)=>o.map(([k,l])=>`<option value="${k}"${String(v)===String(k)?' selected':''}>${l}</option>`).join('');
   const spOpts=[['all','Todos os ritmos']].concat(SPO.filter(k=>P.games.some(g=>g.sp===k)).map(k=>[k,SPN[k]]));
   const ins=insights(gs);
@@ -1606,9 +1654,9 @@ function renderHome(){
   $('#hacc').innerHTML=a?`<div class="pf-head" style="gap:14px"><div class="pf-av" style="width:52px;height:52px;font-size:22px">${esc(a.name[0].toUpperCase())}${a.avatar?`<img src="${esc(a.avatar)}" alt="" onerror="this.remove()">`:''}</div>
       <div><b>${esc(a.name)}</b><div class="mut">${PLN[a.pl]} · ${P.games.length} partidas salvas</div><div class="mut">Última sincronização: ${a.lastSync?fmtDT(a.lastSync):'nunca'}</div></div></div>
     <div class="row" style="margin-top:14px"><button class="btn" onclick="show('perfil')">Abrir perfil</button><button class="btn alt" onclick="show('perfil');runSync('sync')"${P.busy?' disabled':''}>Sincronizar</button></div>`
-    :`<p class="mut">Nenhuma conta conectada. Conecte o Lichess ou o chess.com para guardar seus jogos e ver estatísticas.</p><button class="btn" onclick="show('perfil')">Conectar conta</button>`;
+    :`<p class="mut">Conecte um usuário do Lichess ou do chess.com para importar suas partidas neste navegador. Não precisa criar uma conta Gambito.</p><button class="btn" onclick="openPlatformAccount()">Conectar Lichess ou chess.com</button>`;
   const rec=P.games.slice(0,20),r=wdl(rec);
-  $('#dmsg').textContent=a?(rec.length?`Saldo das últimas ${rec.length} partidas: ${r.W} vitórias, ${r.D} empates e ${r.L} derrotas.`:'Nenhuma partida salva ainda. Abra o perfil e sincronize.'):'Conecte sua conta para ver seus ratings e o saldo das últimas partidas.';
+  $('#dmsg').textContent=a?(rec.length?`Saldo das últimas ${rec.length} partidas: ${r.W} vitórias, ${r.D} empates e ${r.L} derrotas.`:'Nenhuma partida salva ainda. Abra o perfil e sincronize.'):'Conecte uma conta de xadrez para ver seus ratings e o saldo das últimas partidas.';
   $('#wdl').innerHTML=rec.length?bar(r):'';
   $('#rt').innerHTML=a?ratingTiles(a):'';
   $('#gmsg').textContent=P.games.length?'Escolha uma partida para revisar.':'Suas últimas partidas aparecem aqui. Escolha uma para revisar.';
@@ -1621,8 +1669,8 @@ function renderOnb(){
   let off=false;try{off=profileGet('gb.onb')==='1'}catch(e){}
   const zl=typeof Z!=='undefined'&&Z.log?Z.log.length:0;
   const st=[
-    {t:'Conecte sua conta',d:'Informe seu usuário do Lichess ou do chess.com. Nenhuma senha é pedida.',done:!!P.cur,b:'Conectar conta'},
-    {t:'Sincronize suas partidas',d:'Importamos as mais recentes e guardamos neste navegador. Leva de alguns segundos a poucos minutos.',done:P.games.length>0,b:'Sincronizar'},
+    {t:'Conecte Lichess ou chess.com',d:'Informe seu nome de usuário. Não é preciso criar uma conta Gambito nem informar sua senha.',done:!!P.cur,b:'Conectar usuário'},
+    {t:'Importe suas partidas',d:'As partidas recentes são salvas neste navegador. A importação pode levar de alguns segundos a poucos minutos.',done:P.games.length>0,b:'Importar partidas'},
     {t:'Analise 5 partidas com o Stockfish',d:'O motor roda no seu navegador. No modo Rápido, calcule algo em torno de meio minuto por partida (varia com o aparelho).',done:P.an.size>=5,b:'Analisar 5 partidas'},
     {t:'Veja o que treinar',d:'Confira os erros que você repete nas aberturas e resolva problemas táticos.',done:zl>0,b:'Ver o que treinar'}];
   const now=st.findIndex(x=>!x.done);
@@ -1631,7 +1679,7 @@ function renderOnb(){
     <ol>${st.map((x,i)=>`<li class="${x.done?'done':i===now?'now':''}"><span class="n" aria-hidden="true">${x.done?'✓':i+1}</span><div class="tx"><b>${x.t}</b>${x.done?'<span class="sr"> (concluído)</span>':''}<div class="mut">${x.d}</div>${i===now?`<button class="btn" onclick="onbGo(${i})"${P.busy?' disabled':''}>${x.b}</button>`:''}</div></li>`).join('')}</ol></div>`;
 }
 function onbGo(i){
-  if(i===0){show('perfil');setTimeout(()=>{const u=$('#user');if(u)u.focus()},60)}
+  if(i===0)openPlatformAccount();
   else if(i===1){show('perfil');runSync('sync')}
   else if(i===2){show('perfil');P.bn='5';batchAnalyze();setTimeout(()=>{const e=$('#pf-qual');if(e)e.scrollIntoView({block:'start'})},80)}
   else{show('perfil');setTimeout(()=>{const e=$('#pf-todo');if(e)e.scrollIntoView({block:'start'})},60)}
@@ -1657,7 +1705,7 @@ const ICON={mate:'♚',mateIn1:'#1',mateIn2:'#2',mateIn3:'#3',mateIn4:'#4',mateI
   advancedPawn:'♙',promotion:'=♕',underPromotion:'=♘',enPassant:'e.p.',castling:'O-O',kingsideAttack:'K→',queensideAttack:'←Q',exposedKing:'♔!',attackingF2F7:'f7',
   oneMove:'1',short:'2',long:'3',veryLong:'4+',crushing:'+−',advantage:'±',equality:'=',mix:'♟'};
 const DIFF={any:['Qualquer nível',0,9999],easy:['Fácil (até 1300)',0,1300],mid:['Médio (1300–1800)',1300,1800],hard:['Difícil (1800–2200)',1800,2200],vhard:['Muito difícil (2200+)',2200,9999]};
-const Z={pause:0,db:new Map(),log:[],cs:{},view:'train',cat:'mix',grp:'mates',diff:'any',mode:'new',busy:false,fetching:false,cancel:false,msg:'',res:null};
+const Z={db:new Map(),log:[],cs:{},view:'train',cat:'mix',grp:'mates',diff:'any',mode:'new',busy:false,msg:'',catalogLoaded:false,catalogPromise:null,res:null};
 Z.ready=new Promise(r=>Z.res=r);
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 const rand=a=>a[Math.floor(Math.random()*a.length)];
@@ -1669,94 +1717,83 @@ async function loadPuzzles(){
   for(const p of LOCAL)if(!Z.db.has(p.id)){const q={...p,src:'local',st:'new',tries:0,at:0,t:0};Z.db.set(q.id,q);try{await dbPut('puzzles',q)}catch(e){}}
   Z.res();
 }
-function fromLichess(j){
-  const pz=j.puzzle,sol=pz.solution,tk=((j.game&&j.game.pgn)||'').trim().split(/\s+/).filter(x=>x&&!/^\d+\.+$/.test(x));
-  const g=new Chess(),st=[{fen:g.fen(),last:null}];
-  for(const x of tk){const m=g.move(x,{sloppy:true});if(!m)break;st.push({fen:g.fen(),last:[m.from,m.to]})}
-  const n=st.length-1,ip=pz.initialPly,cand=[n,n-1,n-2,n-3,ip+1,ip].filter((k,i,a)=>Number.isInteger(k)&&k>=0&&k<=n&&a.indexOf(k)===i);
-  for(const k of cand){ // escolhe a posição em que toda a solução é legal
-    const c=new Chess(st[k].fen);let ok=true;
-    for(const u of sol)if(!mv(c,u)){ok=false;break}
-    if(ok)return {id:pz.id,src:'lichess',r:pz.rating,plays:pz.plays,th:pz.themes||[],fen:st[k].fen,last:st[k].last,sol,st:'new',tries:0,at:0,t:Date.now()};
-  }
-  return null;
+function catalogPuzzle(row){
+  if(!Array.isArray(row)||row.length!==5)throw new Error('Invalid offline puzzle row.');
+  const [id,fen,moves,rating,themes]=row,uciMoves=String(moves).split(/\s+/).filter(Boolean);
+  const position=new Chess(fen),first=uciMoves.length?mv(position,uciMoves[0]):null;
+  if(!id||!first||uciMoves.length<2)throw new Error(`Invalid offline puzzle: ${id||'unknown id'}.`);
+  const puzzleFen=position.fen(),solution=uciMoves.slice(1),check=new Chess(puzzleFen);
+  for(const move of solution)if(!mv(check,move))throw new Error(`Illegal solution in offline puzzle: ${id}.`);
+  return {id,src:'catalog',r:Number(rating)||null,th:String(themes).split(/\s+/).filter(Boolean),fen:puzzleFen,last:[first.from,first.to],sol:solution,st:'new',tries:0,at:0,t:0};
 }
-async function fetchPuzzle(angle){
-  const r=await fetch('https://lichess.org/api/puzzle/next'+(angle&&angle!=='mix'?'?angle='+encodeURIComponent(angle):''));
-  if(r.status===429)throw new Error('rate');
-  if(!r.ok)throw new Error('http'+r.status);
-  return fromLichess(await r.json());
+async function loadPuzzleCatalog(){
+  await Z.ready;
+  if(Z.catalogLoaded)return;
+  if(!Z.catalogPromise)Z.catalogPromise=(async()=>{
+    const response=await fetch('./data/puzzles.json');
+    if(!response.ok)throw new Error(`Offline puzzle catalog request failed (${response.status}).`);
+    const rows=await response.json();
+    if(!Array.isArray(rows)||!rows.length)throw new Error('Offline puzzle catalog has an invalid format.');
+    let valid=0;
+    for(const row of rows){
+      let puzzle;
+      try{puzzle=catalogPuzzle(row)}
+      catch(error){console.error('Skipping invalid offline puzzle row.',error);continue}
+      valid++;
+      if(!Z.db.has(puzzle.id))Z.db.set(puzzle.id,puzzle);
+    }
+    if(!valid)throw new Error('Offline puzzle catalog contains no usable puzzles.');
+    Z.catalogLoaded=true;
+  })();
+  try{await Z.catalogPromise}
+  catch(error){Z.catalogPromise=null;throw error}
 }
-async function cachePuzzle(p){
-  const old=Z.db.get(p.id);if(old)return old;
-  Z.db.set(p.id,p);try{await dbPut('puzzles',p)}catch(e){}
-  return p;
+function focusPuzzleBoard(){
+  const board=$('#pb');
+  if(!board||!$('#problemas').classList.contains('on'))return;
+  const square=board.querySelector('.sq[tabindex="0"]');
+  if(square)square.focus({preventScroll:true});
+  const rect=board.getBoundingClientRect(),header=document.querySelector('header'),nav=document.querySelector('nav');
+  const topInset=header?header.getBoundingClientRect().height:0;
+  const bottomInset=window.innerWidth<=900&&nav?nav.getBoundingClientRect().height:0;
+  const usable=Math.max(0,window.innerHeight-topInset-bottomInset);
+  const target=window.scrollY+rect.top-topInset-Math.max(8,(usable-rect.height)/2);
+  window.scrollTo({top:Math.max(0,target),behavior:'auto'});
 }
-const zErr=e=>e&&e.message==='rate'?'Limite do Lichess atingido. Aguarde um minuto.':'Sem conexão com o Lichess.';
 async function nextZ(){
   await Z.ready;if(Z.busy)return;
-  if(Z.mode==='pack'){packNext();return}
+  if(Z.mode==='pack'){
+    Z.busy=true;
+    try{await packNext()}
+    finally{Z.busy=false;renderCats()}
+    return;
+  }
   Z.busy=true;Z.msg='';renderCats();
   try{
+    await loadPuzzleCatalog();
     const cur=PZ&&PZ.id;
     const base=p=>inCat(p)&&inDiff(p)&&p.id!==cur;
     const pool=()=>[...Z.db.values()].filter(p=>base(p)&&(Z.mode==='review'?p.st==='failed':p.st!=='solved'));
-    let pk=null,pl=pool(),why='',note='';
+    let pk=null,pl=pool(),note='';
     if(Z.mode==='review'){
-      if(!pl.length){say('Nenhum problema com erro nesta categoria e nível.');return}
+      if(!pl.length){
+        pl=[...Z.db.values()].filter(p=>inCat(p)&&inDiff(p)&&p.st==='failed');
+        if(!pl.length){say('Nenhum problema com erro nesta categoria e nível.');return}
+      }
       pk=rand(pl);
-    }else if(pl.length>=3)pk=rand(pl);
-    else{
-      if(Z.pause>Date.now())why='rate'; // o Lichess limitou as requisições há pouco: não insiste
-      else{
-        say('Buscando problema…');
-        try{await fillBatch(Z.cat);const l=pool();if(l.length)pk=rand(l)}catch(e){if(e&&e.message==='rate'){why='rate';Z.pause=Date.now()+60000}}
-        for(let n=0;n<6&&!pk&&why!=='rate';n++){
-          try{const p=await fetchPuzzle(Z.cat);if(!p)continue;const q=await cachePuzzle(p);if(inDiff(q)&&q.st!=='solved'&&q.id!==cur)pk=q}
-          catch(e){why=e&&e.message==='rate'?'rate':'net';if(why==='rate')Z.pause=Date.now()+60000;break}
-        }
-      }
-      if(!pk){pl=pool();pk=pl.length?rand(pl):null}
-      if(!pk){ // sem novos: repete um já resolvido em vez de travar
-        const rs=[...Z.db.values()].filter(base);
-        if(rs.length){pk=rand(rs);note=(why==='rate'?'O Lichess pediu uma pausa; ':why==='net'?'Sem conexão com o Lichess; ':'Não há problemas novos; ')+'repetindo um já resolvido.'}
-      }
+    }else if(pl.length)pk=rand(pl);
+    if(!pk&&Z.mode==='new'){
+      const rs=[...Z.db.values()].filter(p=>inCat(p)&&inDiff(p));
+      if(rs.length){pk=rand(rs);note=pk.st==='solved'?'Não há problemas novos; repetindo um já resolvido.':'Só há um problema disponível para essa combinação.'}
     }
     if(!pk){
-      say(why==='rate'?'O Lichess pediu uma pausa (muitas requisições seguidas). Aguarde cerca de 1 minuto e tente de novo.':
-        why==='net'?'Não consegui falar com o Lichess agora. Verifique a conexão, ou se algum bloqueador de conteúdo está impedindo, e tente de novo.':
-        'Não encontrei problemas para essa combinação. Tente outro nível ou categoria.','bad');return}
-    setPuzzle(pk);
+      say('Não encontrei problemas para essa combinação. Tente outro nível ou categoria.','bad');return}
+    setPuzzle(pk,true);
     if(note){const f=$('#psay');f.textContent=note+' '+f.textContent}
-    if(Z.mode==='new')topUp();
+  }catch(error){
+    console.error('Could not load the offline puzzle catalog.',error);
+    say('Não foi possível carregar a base local de problemas. Verifique a conexão e tente novamente.','bad');
   }finally{Z.busy=false;renderCats()}
-}
-async function topUp(){ // mantém um pequeno estoque de problemas não resolvidos (poucas requisições, com pausa se o Lichess limitar)
-  if(Z.fetching||Z.pause>Date.now()||document.hidden)return;Z.fetching=true;
-  try{
-    for(let n=0;n<3;n++){
-      if([...Z.db.values()].filter(p=>inCat(p)&&inDiff(p)&&p.st!=='solved').length>=5)break;
-      const p=await fetchPuzzle(Z.cat);if(p)await cachePuzzle(p);
-      await sleep(900);
-    }
-  }catch(e){if(e&&e.message==='rate')Z.pause=Date.now()+60000}
-  Z.fetching=false;zinfo();
-}
-async function downloadPack(){
-  if(Z.fetching){Z.cancel=true;return}
-  if(Z.busy)return;
-  Z.fetching=true;Z.cancel=false;Z.msg='';const N=25;let got=0,tries=0;renderCats();
-  try{
-    try{got+=await fillBatch(Z.cat,N)}catch(e){if(e&&e.message==='rate')Z.pause=Date.now()+60000}
-    while(got<N&&tries<N*3&&!Z.cancel){
-      tries++;$('#zmsg').textContent=`Baixando… ${got} de ${N}`;
-      const p=await fetchPuzzle(Z.cat);
-      if(p&&!Z.db.has(p.id)){await cachePuzzle(p);got++}
-      await sleep(600);
-    }
-    Z.msg=`${got} novos problemas salvos na base local.`;
-  }catch(e){if(e&&e.message==='rate')Z.pause=Date.now()+60000;Z.msg=`${zErr(e)} ${got} problemas foram salvos.`}
-  Z.fetching=false;Z.cancel=false;renderCats();
 }
 async function recordResult(pz=PZ){
   if(!pz||pz.logged)return;pz.logged=true;
@@ -1769,7 +1806,7 @@ async function recordResult(pz=PZ){
 }
 function catStat(k){let n=0,s=0,f=0;Z.db.forEach(p=>{if(k==='mix'||(p.th||[]).includes(k)){n++;if(p.st==='solved')s++;else if(p.st==='failed')f++}});return {n,s,f}}
 function zStats(){let s=0;Z.db.forEach(p=>{if(p.st==='solved')s++});$('#cnt').textContent=s;renderCats()}
-function zinfo(){const e=$('#zinfo');if(!e)return;const c=catStat(Z.cat);e.textContent=`${c.n} salvos · ${c.s} resolvidos · ${c.f} com erros`+(Z.fetching&&!Z.cancel?' · baixando em segundo plano…':'')}
+function zinfo(){const e=$('#zinfo');if(!e)return;const c=catStat(Z.cat);e.textContent=IS_EN?`${c.n} available offline · ${c.s} solved · ${c.f} with mistakes`:`${c.n} disponíveis offline · ${c.s} resolvidos · ${c.f} com erros`}
 const ZV=['train','cats','stats'];
 function zView(v){
   Z.view=v;
@@ -1777,9 +1814,9 @@ function zView(v){
   document.querySelectorAll('.zsub button').forEach(b=>{const on=b.dataset.v===v;b.classList.toggle('on',on);b.setAttribute('aria-pressed',on)});
   renderCats();
 }
-function pickCat(k){Z.cat=k;Z.mode='new';zView('train');window.scrollTo(0,0);nextZ()}
+function pickCat(k){Z.cat=k;Z.mode='new';zView('train');nextZ()}
 function pickReview(){Z.cat='mix';Z.mode='review';zView('train');nextZ()}
-function playId(id){const p=Z.db.get(id);if(!p)return;zView('train');setPuzzle({...p});scrollTo(0,0)}
+function playId(id){const p=Z.db.get(id);if(!p)return;zView('train');setPuzzle({...p},true)}
 async function resetPz(){
   if(!confirm('Zerar o histórico e o progresso dos problemas? Os problemas baixados continuam salvos.'))return;
   await dbClear('plog');Z.log=[];
@@ -1805,7 +1842,7 @@ function renderBar0(){
   if(ad)ad.innerHTML=`<summary>Ajustes</summary>
     <div class="zrow"><select aria-label="Nível" onchange="Z.diff=this.value;nextZ()"${dis}>${sel(Z.diff,Object.keys(DIFF).map(k=>[k,DIFF[k][0]]))}</select>
       <select aria-label="Modo" onchange="Z.mode=this.value;nextZ()"${dis}>${sel(Z.mode,[['new','Problemas novos'],['review','Revisar erros']])}</select></div>
-    <div class="row"><button class="btn alt sm" onclick="downloadPack()"${Z.busy?' disabled':''}>${Z.fetching&&!Z.cancel?'Parar download':'Baixar +25 desta categoria'}</button><button class="btn alt sm" onclick="daily();zView('train')">Problema do dia</button></div>
+    <div class="row"><button class="btn alt sm" onclick="daily();zView('train')">Problema do dia</button></div>
     <p class="mut" id="zinfo" style="margin:8px 0 0"></p>`;
   zinfo();
 }
@@ -1821,7 +1858,7 @@ function renderCatGrid(){
   el.innerHTML=`<div class="zhero">
       <button class="zc wide" style="--zc:#3A2519" onclick="pickCat('mix')"><div class="zh"><span class="zt">♟</span>${ring(prog(mix.s,all||0),'#F3E9D6','rgba(255,255,255,.3)')}</div><b>Misto</b><span class="mut">Problemas de todas as categorias, sorteados.</span></button>
       <button class="zc wide" style="--zc:#A3392B" onclick="pickReview()"><div class="zh"><span class="zt">↻</span><span class="pf-big" style="color:#fff">${mix.f}</span></div><b>Revisar erros</b><span class="mut">${mix.f?'Problemas que você errou ou resolveu com ajuda.':'Nenhum erro pendente por enquanto.'}</span></button>
-      <button class="zc wide" style="--zc:#C98E1A" onclick="daily();zView('train')"><div class="zh"><span class="zt">★</span></div><b>Problema do dia</b><span class="mut">O desafio diário escolhido pelo Lichess.</span></button>
+      <button class="zc wide" style="--zc:#C98E1A" onclick="daily();zView('train')"><div class="zh"><span class="zt">★</span></div><b>Problema do dia</b><span class="mut">Um desafio local diferente a cada dia.</span></button>
     </div>
     <p class="mut" style="margin:14px 2px 0">O anel mostra seu avanço rumo ao nível Mestre (40 problemas resolvidos sem erro, com 80% de acerto). Os níveis sobem com problemas resolvidos sem erro: Iniciante (1), Praticante (5), Avançado (15) e Mestre (40). A taxa de acerto fica em Estatísticas.</p>
     ${GROUPS.map(g=>`<div class="card zg" style="--zc:${g.c};--zt:${g.c}22"><h3 class="zgh"><i></i>${g.n}</h3><p class="mut">${g.d}</p><div class="zgrid">${g.t.map(k=>catCard(k,g.c)).join('')}</div></div>`).join('')}`;
@@ -1857,7 +1894,7 @@ function lineSvg(vals){
 function renderStats0(){
   const el=$('#zv-stats');if(!el)return;
   const S=zData();
-  if(!S.n){el.innerHTML=`<div class="card"><h2>Estatísticas de problemas</h2><p class="mut" style="margin:0">Resolva alguns problemas e aqui aparecem taxa de acerto, tempo, sequências, desempenho por categoria e histórico.</p></div>`;return}
+  if(!S.n){el.innerHTML=`<div class="card"><h2>Estatísticas de problemas</h2><p class="mut">Resolva alguns problemas para ver aqui sua taxa de acerto, tempo, sequências, desempenho por categoria e histórico.</p><button class="btn" onclick="zView('train')">Treinar problemas</button></div>`;return}
   let solved=0;Z.db.forEach(p=>{if(p.st==='solved')solved++});
   const rate=Math.round(S.ok/S.n*100),tile=(v,l)=>`<div><b>${v}</b><span class="mut">${l}</span></div>`;
   const cats=Object.entries(Z.cs).map(([k,o])=>({k,...o,rate:o.ok/o.n})).filter(x=>THN[x.k]);
@@ -1882,12 +1919,13 @@ function renderCats(){
   if(Z.view==='stats')renderStats();
 }
 async function daily(){
-  await Z.ready;say('Buscando o problema do dia…');
+  await Z.ready;Z.mode='new';say('Preparando problema local…');
   try{
-    const r=await fetch('https://lichess.org/api/puzzle/daily');if(!r.ok)throw 0;
-    const p=fromLichess(await r.json());if(!p)throw 0;
-    const q=await cachePuzzle(p);setPuzzle({...q,t:'Problema do dia no Lichess'});
-  }catch(e){say('Não foi possível buscar o problema do Lichess. Resolva os problemas salvos por enquanto.','bad')}
+    await loadPuzzleCatalog();
+    const [p]=localDailyPicks(dayKey(),1);
+    if(!p)throw new Error('No offline daily puzzle is available.');
+    setPuzzle({...p,t:IS_EN?'Daily puzzle':'Problema do dia'},true);
+  }catch(error){console.error('Could not load the offline daily puzzle.',error);say('Não foi possível carregar um problema local. Verifique a conexão e tente novamente.','bad')}
 }
 
 /* =====================================================================
@@ -2140,23 +2178,31 @@ function oRender(){
 }
 
 /* =====================================================================
-   IDIOMA (PT/EN), home "conectada" e peão flutuante de navegação
+   IDIOMA (PT/EN) e home conectada
    ===================================================================== */
 const OPI={ital:"Develop quickly, aim at f7 with the bishop on c4 and prepare c3 and d3 calmly.",ruy:"The bishop pressures the knight that defends e5. A long positional game with the d4 break.",scotch:"Opens the center on move 3, gaining space and activity for the pieces.",kg:"Sacrifices a pawn to open the f-file and attack hard. Sharp and risky.",vienna:"The knight on c3 and the f4 push set up an attack on Black's center.",qgd:"Black keeps a solid center with e6 and d5. White fights for space and the pin on f6.",qga:"Black takes the pawn; White wins it back with Bxc4 and gains the center.",eng:"Controls d5 from the flank with c4 and g3. Flexible, almost a Sicilian with reversed colors.",london:"A solid, easy-to-remember setup: bishop on f4, pawns on d4, e3 and c3.",najdorf:"The most popular fighting defense: a6 prepares b5 and e5, with dynamic counterplay.",french:"Solid structure with e6 and d5; Black attacks the white center with c5 and f6.",caro:"Solidity: Black brings the light-squared bishop out of the pawn chain before playing e6.",scand:"Hits the e4 pawn immediately. The queen comes out early but gains time retreating to a5.",petroff:"Instead of defending e5, Black counterattacks e4. Very solid and symmetrical.",slav:"c6 supports d5 without locking in the light-squared bishop, which goes to f5 or g4.",kid:"Black lets White build a big center and attacks it later with e5, then goes for the kingside.",nimzo:"Pins the c3 knight to control e4, then trades the bishop to double White's pawns.",pirc:"Black allows a big center and undermines it later, with the bishop fianchettoed on g7."};
 const oN=o=>IS_EN?o.en:o.pt;
 const oI=o=>IS_EN?OPI[o.id]:o.i;
-const TR={"Início":"Home","Perfil":"Profile","Seguindo":"Following","Análise":"Analysis","Problemas":"Puzzles","Aberturas":"Openings",
+const TR={"Início":"Home","Perfil":"Profile","Seguindo":"Following","Análise":"Analysis","Problemas":"Puzzles","Aberturas":"Openings","Escolha o idioma":"Choose your language","Idioma":"Language",
 "Cada partida perdida guarda uma lição.":"Every lost game holds a lesson.",
-"Conecte sua conta do Lichess ou do chess.com, guarde seus jogos num banco de dados local, revise lance a lance com o Stockfish e treine as táticas que você mais deixa passar.":"Connect your Lichess or chess.com account, keep your games in a local database, review them move by move with Stockfish and train the tactics you miss the most.",
+"Conecte seu usuário do Lichess ou do chess.com para importar partidas neste navegador. Não precisa criar uma conta Gambito nem informar sua senha.":"Connect your Lichess or chess.com username to import games into this browser. You do not need a Gambito account or to share your password.",
+"Conecte um usuário do Lichess ou do chess.com para importar suas partidas neste navegador. Não precisa criar uma conta Gambito.":"Connect a Lichess or chess.com username to import your games into this browser. No Gambito account is needed.",
+"Conecte uma conta de xadrez para escolher partidas do seu histórico.":"Connect a chess account to choose games from your history.",
 "Sua conta está conectada. Revise uma partida, treine aberturas ou resolva problemas táticos.":"Your account is connected. Review a game, train openings or solve tactics puzzles.",
-"Conectar minha conta":"Connect my account","Abrir a análise":"Open analysis","Treinar aberturas":"Train openings",
+"Conectar minha conta":"Connect my account","Conectar Lichess ou chess.com":"Connect Lichess or chess.com","Abrir a análise":"Open analysis","Treinar aberturas":"Train openings",
 "Outra conta?":"Another account?","Você pode conectar uma conta adicional do Lichess ou do chess.com e alternar entre elas no perfil.":"You can connect an additional Lichess or chess.com account and switch between them in your profile.","Conectar outra conta":"Connect another account",
-"Sua conta":"Your account","Desempenho recente":"Recent performance","Partidas recentes":"Recent games",
-"Conecte sua conta para ver seus ratings e o saldo das últimas partidas.":"Connect your account to see your ratings and your recent results.",
+"Sua conta":"Your account","Conta de xadrez":"Chess account","Desempenho recente":"Recent performance","Partidas recentes":"Recent games",
+"Conecte uma conta de xadrez para ver seus ratings e o saldo das últimas partidas.":"Connect a chess account to see your ratings and recent results.",
 "Suas últimas partidas aparecem aqui. Escolha uma para revisar.":"Your latest games appear here. Pick one to review.","Escolha uma partida para revisar.":"Pick a game to review.",
 "Nenhuma conta conectada. Conecte o Lichess ou o chess.com para guardar seus jogos e ver estatísticas.":"No account connected. Connect Lichess or chess.com to save your games and see stats.",
 "Nenhuma partida salva ainda. Abra o perfil e sincronize.":"No games saved yet. Open your profile and sync.",
-"Conectar conta":"Connect account","Abrir perfil":"Open profile","Sincronizar":"Sync","Revisar":"Review",
+"Conectar conta":"Connect account","Conectar conta de xadrez":"Connect chess account","Abrir perfil":"Open profile","Sincronizar":"Sync","Revisar":"Review",
+"Contas de xadrez":"Chess accounts","Contas salvas":"Saved accounts","Conta Gambito (opcional)":"Gambito account (optional)",
+"Crie uma conta Gambito para sincronizar partidas, análises e progresso de problemas entre dispositivos. Você não precisa dela para usar o app: conecte seu usuário Lichess ou chess.com acima para importar suas partidas neste navegador. A sincronização na nuvem é manual e pede confirmação antes do primeiro envio.":"Create a Gambito account to sync games, analysis and puzzle progress across devices. You do not need one to use the app: connect your Lichess or chess.com username above to import games into this browser. Cloud sync is manual and asks for confirmation before the first upload.",
+"Conecte um usuário do Lichess ou do chess.com para importar suas partidas neste navegador. Não precisa criar uma conta Gambito.":"Connect a Lichess or chess.com username to import your games into this browser. No Gambito account is needed.",
+"Conecte Lichess ou chess.com":"Connect Lichess or chess.com","Informe seu nome de usuário. Não é preciso criar uma conta Gambito nem informar sua senha.":"Enter your username. You do not need a Gambito account or to share your password.",
+"Importe suas partidas":"Import your games","As partidas recentes são salvas neste navegador. A importação pode levar de alguns segundos a poucos minutos.":"Recent games are saved in this browser. Importing may take a few seconds to a few minutes.",
+"Conectar usuário":"Connect username","Importar partidas":"Import games","Consultando perfil…":"Looking up profile…",
 "Rápida":"Rapid","Clássica":"Classical","Diária":"Daily",
 "Comece em 4 passos":"Get started in 4 steps","Ocultar guia":"Hide guide",
 "Conecte sua conta":"Connect your account","Informe seu usuário do Lichess ou do chess.com. Nenhuma senha é pedida.":"Enter your Lichess or chess.com username. No password is asked.",
@@ -2164,7 +2210,7 @@ const TR={"Início":"Home","Perfil":"Profile","Seguindo":"Following","Análise":
 "Analise 5 partidas com o Stockfish":"Analyze 5 games with Stockfish","O motor roda no seu navegador. No modo Rápido, calcule algo em torno de meio minuto por partida (varia com o aparelho).":"The engine runs in your browser. In Fast mode, expect about half a minute per game (varies by device).",
 "Veja o que treinar":"See what to train","Confira os erros que você repete nas aberturas e resolva problemas táticos.":"Check the mistakes you repeat in openings and solve tactics puzzles.",
 "Analisar 5 partidas":"Analyze 5 games","Ver o que treinar":"See what to train","(concluído)":"(done)",
-"Contas":"Accounts","Usamos as APIs públicas do Lichess e do chess.com; nenhuma senha é pedida. O navegador também carrega bibliotecas e fontes de terceiros. Partidas e análises ficam salvas neste navegador (IndexedDB).":"We use public APIs from Lichess and chess.com; no password is requested. The browser also loads third-party libraries and fonts. Games and analyses are saved in this browser (IndexedDB).",
+"Contas":"Accounts","Usamos as APIs públicas do Lichess e do chess.com para perfis e partidas; problemas táticos vêm de um catálogo local. Nenhuma senha é pedida. O navegador também carrega bibliotecas e fontes de terceiros. Partidas e análises ficam salvas neste navegador (IndexedDB).":"We use public APIs from Lichess and chess.com for profiles and games; tactical puzzles come from a local catalog. No password is requested. The browser also loads third-party libraries and fonts. Games and analyses are saved in this browser (IndexedDB).",
 "Nome de usuário":"Username","Plataforma":"Platform","Conectar":"Connect","Exportar backup":"Export backup","Importar backup":"Import backup","Parar":"Stop","Sincronizando…":"Syncing…",
 "Nenhuma conta conectada":"No account connected","Informe seu usuário acima. Importamos suas partidas mais recentes, guardamos tudo aqui no navegador e mostramos ratings, aberturas, resultados e a qualidade do seu jogo.":"Enter your username above. We import your latest games, keep everything in this browser and show ratings, openings, results and the quality of your play.",
 "Filtrar estatísticas":"Filter statistics","Todos":"All","Todo o histórico":"All history","Últimos 30 dias":"Last 30 days","Últimos 90 dias":"Last 90 days","Último ano":"Last year",
@@ -2172,22 +2218,27 @@ const TR={"Início":"Home","Perfil":"Profile","Seguindo":"Following","Análise":
 "O que treinar agora":"What to train now","Resumo":"Summary","Por cor":"By color","Por ritmo":"By time control","Brancas":"White","Pretas":"Black","Evolução do rating":"Rating over time","Aberturas":"Openings","Como as partidas terminam":"How games end","Contra quem você joga":"Who you play against","Qualidade de jogo":"Game quality","Erros recorrentes nas aberturas":"Recurring opening mistakes","Partidas":"Games",
 "Importar mais antigas":"Import older games","Remover conta":"Remove account","Histórico completo":"Full history","vitórias":"wins","empates":"draws","derrotas":"losses","pontuação":"score","partidas":"games",
 "Jogadores que você segue":"Players you follow","Seguir":"Follow","Atualizar":"Refresh","Deixar de seguir":"Unfollow","Usuário do jogador":"Player username","Ninguém por aqui ainda":"Nobody here yet",
-"Revisão da partida":"Game review","Revisar partida":"Review game","Reanalisar":"Re-analyze","Girar tabuleiro":"Flip board","Voltar à partida":"Back to the game","Importar outra partida (PGN)":"Import another game (PGN)","Carregar partida":"Load game","Usar a partida de exemplo":"Use the sample game","Mostrar a melhor continuação com uma seta":"Show the best continuation with an arrow","precisão":"accuracy",
-"Treinar":"Train","Categorias":"Categories","Estatísticas":"Statistics","Problema":"Puzzle","Dica":"Hint","Ver solução":"Show solution","Próximo":"Next","problema":"puzzle","resolvidos":"solved","em sequência":"in a row","Problema do dia no Lichess":"Lichess daily puzzle","Encontre o melhor lance.":"Find the best move.","Misto":"Mixed","Misto (todas)":"Mixed (all)","Todas as categorias":"All categories","Nível":"Level","Mais opções":"More options","Explorar categorias":"Explore categories","Tipo de problema":"Puzzle type","Problemas novos":"New puzzles","Revisar erros":"Review mistakes","Baixar +25 desta categoria":"Download +25 of this category",
+"Revisão da partida":"Game review","Revisar partida":"Review game","Reanalisar":"Re-analyze","Girar tabuleiro":"Flip board","Voltar à partida":"Back to the game","Importar outra partida (PGN)":"Import another game (PGN)","Cole um PGN ou carregue a partida de exemplo":"Paste a PGN or load the sample game","Carregar partida":"Load game","Usar a partida de exemplo":"Use the sample game","Mostrar a melhor continuação com uma seta":"Show the best continuation with an arrow","precisão":"accuracy",
+"Treinar":"Train","Categorias":"Categories","Estatísticas":"Statistics","Problema":"Puzzle","Dica":"Hint","Ver solução":"Show solution","Próximo":"Next","Próximo problema":"Next puzzle","problema":"puzzle","resolvidos":"solved","em sequência":"in a row","Problema do dia":"Daily puzzle","Problema do dia no Lichess":"Lichess daily puzzle","Um desafio local diferente a cada dia.":"A different local challenge each day.","Só há um problema disponível para essa combinação.":"There is only one puzzle available for this combination.","Encontre o melhor lance.":"Find the best move.","Misto":"Mixed","Misto (todas)":"Mixed (all)","Todas as categorias":"All categories","Nível":"Level","Mais opções":"More options","Explorar categorias":"Explore categories","Tipo de problema":"Puzzle type","Problemas novos":"New puzzles","Revisar erros":"Review mistakes","Preparar pacote de 25":"Prepare 25 puzzles","Preparar pacote do dia":"Prepare daily pack","Preparando pacote…":"Preparing pack…","Preparando problema local…":"Loading local puzzle…","Não foi possível carregar a base local de problemas. Verifique a conexão e tente novamente.":"Could not load the offline puzzle database. Check your connection and try again.","Não foi possível preparar o pacote local. Verifique a conexão e tente novamente.":"Could not prepare the offline pack. Check your connection and try again.","Não foi possível carregar um problema local. Verifique a conexão e tente novamente.":"Could not load a local puzzle. Check your connection and try again.",
 "Aprender":"Learn","De memória":"From memory","Quiz de nomes":"Name quiz",
 "Veja a linha e jogue os lances indicados.":"See the line and play the indicated moves.","Só o nome da abertura: lembre os lances.":"Only the opening name: recall the moves.","Veja a posição e acerte o nome.":"See the position and guess the name.",
 "♔ Você joga de brancas":"♔ You play White","♚ Você joga de pretas":"♚ You play Black","Que abertura é esta?":"Which opening is this?",
 "Dica: mova a peça da casa destacada.":"Hint: move the piece on the highlighted square.","Ver lance":"Show move","Reiniciar":"Restart","Próxima abertura":"Next opening","Pular":"Skip","Repetir":"Repeat","Sortear abertura":"Random opening","Treinar falhas":"Train failures",
 "Todas as aberturas":"All openings","Só com brancas":"White only","Só com pretas":"Black only","Suas falhas nas aberturas":"Your opening failures","Com as brancas":"With White","Com as pretas":"With Black",
-"Nova":"New","Em treino":"In training","Quase lá":"Almost there","Dominada":"Mastered","Ainda não treinada":"Not trained yet",
+"Nova":"New","Em treino":"In training","Quase lá":"Almost there","Dominada":"Mastered","Ainda não treinada":"Not trained yet","Ajustes":"Settings","Nova senha":"New password",
 "Sua vez. Siga a linha abaixo: arraste a peça ou toque nela e no destino.":"Your turn. Follow the line below: drag the piece, or tap it and then its destination.","Sua vez. Jogue de memória a abertura indicada acima.":"Your turn. Play the opening above from memory.",
 "O computador abre o jogo…":"The computer opens the game…","Sua vez.":"Your turn.","Lance de teoria! O computador responde…":"Theory move! The computer replies…",
 "Observe a posição e escolha o nome da abertura.":"Look at the position and pick the opening name.",
 "Seus lances em negrito; os do computador em cinza.":"Your moves in bold; the computer's in gray.","Seus lances em negrito; os do computador em cinza. Erros nesta tentativa:":"Your moves in bold; the computer's in gray. Mistakes in this attempt:",
 "Nenhuma falha registrada ainda. Treine uma abertura: os lances que você errar aparecem aqui até você acertá-los de memória.":"No failures recorded yet. Train an opening: the moves you get wrong show up here until you get them right from memory.","(pediu ajuda)":"(asked for help)",
-"Arraste o peão até uma aba para navegar":"Drag the pawn onto a tab to navigate"};
+"Promover para":"Promote to",
+"A conta Gambito e a sincronização na nuvem ainda não estão disponíveis. Suas partidas e seu progresso continuam salvos neste navegador.":"Gambito accounts and cloud sync are not available yet. Your games and progress are still saved in this browser.",
+"Resolva alguns problemas para ver aqui sua taxa de acerto, tempo, sequências, desempenho por categoria e histórico.":"Solve a few puzzles to see your success rate, time, streaks, category performance and history here.",
+"Sem problemas com rating registrado.":"No puzzles with a recorded rating.",
+"Treinar problemas":"Train puzzles"};
 const TRX=[
 [/^Bem-vindo de volta, (.+)\.$/,"Welcome back, $1."],
+[/^Solução: (.*)$/,"Solution: $1"],
 [/^✓ Conectado como (.+) · (Lichess|chess\.com)$/,"✓ Connected as $1 · $2"],
 [/^(.+) · (\d+) partidas salvas$/,"$1 · $2 saved games"],
 [/^Última sincronização: (.+)$/,m=>"Last sync: "+(m[1]==="nunca"?"never":m[1])],
@@ -2231,69 +2282,20 @@ $("#lgb").innerHTML=`<b class="${IS_EN?"":"on"}">PT</b> | <b class="${IS_EN?"on"
 $("#lgb").onclick=()=>setLang(IS_EN?"pt":"en");
 if(LANG===null)$("#lang").hidden=false;
 
-/* home: muda quando a conta está conectada (o botão de conectar vai para o fim da página) */
+/* home: muda quando uma conta de xadrez está conectada */
 function homeMode(){
   const a=P.cur,c=!!a;
   $("#hchip").hidden=!c;if(c)$("#hchip").textContent="✓ Conectado como "+a.name+" · "+PLN[a.pl];
   $("#hh1").textContent=c?"Bem-vindo de volta, "+a.name+".":"Cada partida perdida guarda uma lição.";
-  $("#hlead").textContent=c?"Sua conta está conectada. Revise uma partida, treine aberturas ou resolva problemas táticos.":"Conecte sua conta do Lichess ou do chess.com, guarde seus jogos num banco de dados local, revise lance a lance com o Stockfish e treine as táticas que você mais deixa passar.";
+  $("#hlead").textContent=c?"Sua conta está conectada. Revise uma partida, treine aberturas ou resolva problemas táticos.":"Conecte seu usuário do Lichess ou do chess.com para importar partidas neste navegador. Não precisa criar uma conta Gambito nem informar sua senha.";
   $("#hcon").hidden=c;$("#hope").hidden=!c;$("#hbot").hidden=!c;
   $("#hana").className=c?"btn":"btn alt";
 }
 
-/* peão flutuante: arraste até o ícone de uma aba para navegar */
-(function(){const n=document.querySelector("nav"),f=()=>{const s=document.documentElement.style,r=n.getBoundingClientRect();s.setProperty("--navh",n.offsetHeight+"px");s.setProperty("--hh",document.querySelector("header").offsetHeight+"px");s.setProperty("--navx",(r.left+r.width/2)+"px")};f();if(document.fonts&&document.fonts.ready)document.fonts.ready.then(f);addEventListener("resize",f);addEventListener("orientationchange",f);if(window.ResizeObserver)new ResizeObserver(f).observe(n)})();
-
-(function(){
-  const pw=$("#pawn"),tip=$("#pwtip");let used=false,d=null,over=null,tt=0,raf=0,px=0,py=0,rects=[];
-  try{used=profileGet("gb.pawn")==="1"}catch(e){}
-  if(used)tip.classList.add("fade");else tt=setTimeout(()=>tip.classList.add("fade"),14000);
-  const hit=(x,y)=>{for(const k of rects)if(x>=k.l&&x<=k.r&&y>=k.t&&y<=k.bt)return k.el;return null};
-  const setOver=b=>{if(over===b)return;if(over)over.classList.remove("drop");over=b;if(b)b.classList.add("drop")};
-  const flash=()=>{clearTimeout(tt);tip.classList.remove("fade");tt=setTimeout(()=>tip.classList.add("fade"),3000)};
-  pw.addEventListener("pointerdown",e=>{
-    if(e.button>0)return;
-    const r=pw.getBoundingClientRect();
-    rects=[...document.querySelectorAll("nav [data-t]")].map(el=>{const q=el.getBoundingClientRect();return{el,l:q.left,r:q.right,t:q.top,bt:q.bottom}});
-    d={id:e.pointerId,x:e.clientX,y:e.clientY,cx:r.left+r.width/2,cy:r.top+r.height/2,moved:false};
-    pw.classList.add("grab");pw.style.transition="none";try{pw.setPointerCapture(e.pointerId)}catch(_){}e.preventDefault();
-  });
-  pw.addEventListener("pointermove",e=>{
-    if(!d||e.pointerId!==d.id)return;
-    px=e.clientX;py=e.clientY;
-    if(!d.moved){if(Math.hypot(px-d.x,py-d.y)<6)return;d.moved=true;clearTimeout(tt);tip.classList.add("fade")}
-    if(!raf)raf=requestAnimationFrame(()=>{raf=0;if(!d)return;pw.style.transform=`translate3d(${px-d.x}px,${py-d.y}px,0) scale(1.12)`;setOver(hit(px,py))});
-  });
-  const end=(e,cancel)=>{
-    if(!d||e.pointerId!==d.id)return;
-    const m=d;d=null;cancelAnimationFrame(raf);raf=0;pw.classList.remove("grab");
-    const b=!cancel&&m.moved?hit(e.clientX,e.clientY):null;setOver(null);
-    if(!m.moved){pw.style.transition="";pw.style.transform="";flash();return}
-    if(b){
-      const q=b.getBoundingClientRect();
-      pw.style.transition="transform .12s ease-out";
-      pw.style.transform=`translate3d(${q.left+q.width/2-m.cx}px,${q.top+q.height/2-m.cy}px,0) scale(.8)`;
-      try{profileSet("gb.pawn","1")}catch(_){}
-      setTimeout(()=>{show(b.dataset.t);pw.style.transition="transform .3s ease-out";pw.style.transform=""},130);
-    }else{pw.style.transition="transform .25s ease-out";pw.style.transform=""}
-  };
-  pw.addEventListener("pointerup",e=>end(e,false));
-  pw.addEventListener("pointercancel",e=>end(e,true));
-})();
-
 /* =====================================================================
-   Rolagem ao topo (window.scrollTo; em atributos onclick, "scrollTo" apontava para o botão),
-   lote de problemas, seletor de partidas na Análise e relatório do jogador
+   Seletor de partidas na Análise e relatório do jogador
    ===================================================================== */
 function oTop(){window.scrollTo(0,0);requestAnimationFrame(()=>window.scrollTo(0,0));setTimeout(()=>window.scrollTo(0,0),60)}
-async function fillBatch(angle,nb=15){
-  const r=await fetch('https://lichess.org/api/puzzle/batch/'+encodeURIComponent(angle&&angle!=='mix'?angle:'mix')+'?nb='+nb);
-  if(r.status===429)throw new Error('rate');
-  if(!r.ok)throw new Error('http'+r.status);
-  const j=await r.json();let n=0;
-  for(const x of (j.puzzles||[])){const p=fromLichess(x);if(p&&!Z.db.has(p.id)){await cachePuzzle(p);n++}}
-  return n;
-}
 
 /* ---------- Análise: escolher partida do histórico (compacto) ---------- */
 P.pk={n:8,sp:'all',col:'all',res:'all',an:'all',q:''};
@@ -2308,7 +2310,7 @@ function renderPick(){
   if(acc)acc.innerHTML=P.accs.length>1?`<select aria-label="Conta" onchange="loadAccount(this.value)">${P.accs.map(x=>`<option value="${esc(x.id)}"${a&&a.id===x.id?' selected':''}>${esc(x.name)} · ${PLN[x.pl]}</option>`).join('')}</select>`:'';
   if(!a||!P.games.length){
     F.innerHTML='';$('#apk-n').textContent='';
-    box.innerHTML='<p class="mut" style="margin:0">'+(a?'Nenhuma partida salva ainda. Sincronize no perfil.':'Conecte sua conta para escolher partidas do seu histórico.')+'</p><div class="row" style="margin-top:10px"><button class="btn sm" onclick="show(\'perfil\')">'+(a?'Abrir perfil':'Conectar conta')+'</button></div>';return;
+    box.innerHTML='<p class="mut" style="margin:0">'+(a?'Nenhuma partida salva ainda. Sincronize no perfil.':'Conecte uma conta de xadrez para escolher partidas do seu histórico.')+'</p><div class="row" style="margin-top:10px"><button class="btn sm" onclick="show(\'perfil\')">'+(a?'Abrir perfil':'Conectar conta de xadrez')+'</button></div>';return;
   }
   const cnt={};P.games.forEach(g=>cnt[g.sp]=(cnt[g.sp]||0)+1);if(f.sp!=='all'&&!cnt[f.sp])f.sp='all';
   const chip=(on,fn,l,n)=>`<button class="zchip${on?' on':''}" style="--zc:#7A5233" aria-pressed="${on}" onclick="${fn}">${l}<small>${n}</small></button>`;
@@ -2442,6 +2444,26 @@ function repBuild(){
   const fill=[{ic:'♜',t:'Finais básicos',d:'Revise finais de torre e de peões: rei ativo, oposição e a posição de Lucena.',m:'20 min'},{ic:'✎',t:'Revisão de uma derrota',d:'Escolha a derrota mais recente, analise-a com o motor e anote o erro decisivo.',go:'analise',b:'Abrir análise',m:'20 min'},{ic:'♞',t:'Mates e garfos',d:'Resolva 15 problemas de mate em 1–2 lances e garfos.',go:'problemas',b:'Treinar táticas',m:'15 min'}];
   const plan=[...tips,...fill].slice(0,6);
   plan.push({ic:'★',t:'Aplique tudo em 3 partidas',d:'Jogue 3 partidas do mesmo ritmo com atenção ao ponto mais fraco e compare com este relatório.',m:'45 min'});
+  const puzzleRecs=[];
+  const addPuzzleRec=(cat,reason)=>{
+    if(puzzleRecs.some(x=>x.cat===cat))return;
+    puzzleRecs.push({cat,reason});
+  };
+  if(shortL>=2&&losses.length&&shortL/losses.length>=.3)
+    addPuzzleRec('mateIn2',IS_EN?`${shortL} losses within 20 moves: practice short mates and check for threats.`:`${shortL} derrotas em até 20 lances: pratique mates curtos e confira as ameaças.`);
+  else if(bl2!=null&&bl2>=1)
+    addPuzzleRec('fork',IS_EN?`Analysis found ${bl2.toFixed(1)} blunders per game; practice spotting tactical patterns.`:`A análise encontrou ${bl2.toFixed(1)} erros graves por partida; pratique a identificação de táticas.`);
+  if(pv.length){
+    const phase=pv[0][0];
+    if(phase==='o')addPuzzleRec('opening',IS_EN?'Strengthen your recognition of plans and recurring opening ideas.':'Reforce o reconhecimento de planos e temas recorrentes na abertura.');
+    else if(phase==='m')addPuzzleRec('pin',IS_EN?'Train tactical patterns to find resources in the middlegame.':'Treine motivos táticos para encontrar recursos no meio-jogo.');
+    else addPuzzleRec('pawnEndgame',IS_EN?'Practice pawn endings, opposition and king activity.':'Pratique finais de peões, oposição e atividade do rei.');
+  }
+  if(bl2!=null&&bl2>=.5)addPuzzleRec('hangingPiece',IS_EN?'Practice spotting undefended pieces and threats before you move.':'Pratique identificar peças sem defesa e ameaças antes de jogar.');
+  addPuzzleRec('fork',IS_EN?'Train forks to recognize double attacks and win material.':'Treine garfos para reconhecer ataques duplos e ganhar material.');
+  addPuzzleRec('mateIn2',IS_EN?'Practice finding forced mates in a few moves.':'Pratique combinações de mate em poucos lances.');
+  addPuzzleRec('pawnEndgame',IS_EN?'Practice converting balanced positions into wins.':'Treine finais para converter posições equilibradas em vitórias.');
+  const puzzleRecCards=puzzleRecs.slice(0,3).map((x,i)=>`<article class="rp-rec"><span class="rp-rec-n">0${i+1}</span><div><b>${esc(THN[x.cat]||x.cat)}</b><p>${esc(x.reason)}</p><button class="btn alt sm no-print" data-puzzle-cat="${x.cat}">${IS_EN?'Train':'Treinar'} ${esc(THN[x.cat]||x.cat)}</button></div></article>`).join('');
   const goals=[];
   if(tl>0&&IX.clock<85)goals.push([`Derrotas por tempo`,`${tl}`,`${Math.max(0,tl-2)} ou menos`]);
   if(IX.start<85&&shortL>0)goals.push(['Derrotas em até 20 lances',`${shortL}`,`${Math.max(0,shortL-1)} ou menos`]);
@@ -2473,6 +2495,7 @@ function repBuild(){
     <div class="rp-chips"><span>${PLN[a.pl]}</span><span>${SPN[sp]}</span><span>${N} partidas</span><span>${d1} – ${d2}</span></div>
     <div class="rp-cv"><div class="rp-score">${rpRing(gi,'#E0A43A','rgba(255,255,255,.18)')}<div><small>ÍNDICE GAMBITO</small><b>${tier}</b><span>${gi} de 100</span></div></div>
       <ul class="rp-head"><li><b>${pc(sc)}%</b> de pontuação em ${N} partidas${dR!=null?`, rating ${dR>0?'+':''}${dR}`:''}.</li><li>Ponto mais forte: <b>${top.n}</b> (${top.v}/100).</li><li>Maior oportunidade: <b>${low.n}</b> (${low.v}/100).</li></ul></div></div>
+  <section class="rp-sec rp-rec-sec" id="rp-rec"><h2 class="rp-h"><span class="rp-n">♞</span>Treino recomendado</h2><p class="rp-sub">Temas escolhidos a partir dos padrões observados nas suas partidas. Use como orientação, não como diagnóstico.</p><div class="rp-recs">${puzzleRecCards}</div></section>
   ${cmp}
   <section class="rp-sec" id="rp-estilo"><h2 class="rp-h"><span class="rp-n">1</span>Seu estilo</h2>
     <div class="rp-arch" style="--ac:${AR.c}"><div class="rp-pc"><i class="p-w${key}"></i></div><div><small>ARQUÉTIPO</small><h3>${AR.n}</h3><p>${AR.t} Média de <b>${pc(avgMv)} lances</b> por partida.</p></div></div>
@@ -2509,6 +2532,7 @@ function repBuild(){
 $('#rpt').addEventListener('click',e=>{
   const t=e.target.closest('[data-rt]');if(t){rpTab(t.dataset.rt);return}
   const g=e.target.closest('[data-go]');if(g)repGo(g.dataset.go);
+  const p=e.target.closest('[data-puzzle-cat]');if(p){closeReport();show('problemas');pickCat(p.dataset.puzzleCat)}
 });
 function rpTab(p){
   const root=$('#rpt-body');
@@ -2519,8 +2543,79 @@ function rpTab(p){
 function repDoc(){
   const css=[...document.querySelectorAll('style')].map(s=>s.textContent).join('\n');
   const fonts=[...document.querySelectorAll('link[rel=stylesheet]')].map(l=>'<link rel="stylesheet" href="'+l.href+'">').join('');
-  const PR='@page{size:A4;margin:0}html,body{margin:0;background:#fff!important}.rpdoc .rp{width:210mm;max-width:none;margin:0;padding:12mm;box-sizing:border-box}.rpdoc .rp-pane[hidden]{display:block!important}.rpdoc .rp-tabs,.rpdoc .no-print{display:none!important}.rpdoc .rp-sec,.rpdoc .rp-cover{box-shadow:none}.rpdoc .rp-sec,.rpdoc .rp-cover,.rpdoc .rp-day,.rpdoc .rp-op,.rpdoc .rp-card,.rpdoc .rp-trait,.rpdoc .rp-box,.rpdoc .rp-qk{break-inside:avoid}*{-webkit-print-color-adjust:exact;print-color-adjust:exact}';
-  return '<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>Relatorio-Gambito</title>'+fonts+'<style>'+css+'</style><style>'+PR+'</style></head><body class="rpdoc">'+$('#rpt-body').innerHTML+'</body></html>';
+  const reportTitle=IS_EN?'Gambito Player Report':'Relatório Gambito';
+  const PR=`@page{size:A4;margin:12mm 13mm 14mm}
+    html,body{margin:0;background:#fff!important;color:#29241e;font:10pt/1.42 Arial,Helvetica,sans-serif}
+    .rpdoc .rp{width:auto;max-width:none;margin:0;padding:0;box-sizing:border-box}
+    .rpdoc .rp-pane,.rpdoc .rp-pane[hidden]{display:contents!important}
+    .rpdoc .rp-tabs,.rpdoc .no-print,#rp-share{display:none!important}
+    .rpdoc .rp-cover{border-radius:3mm;margin:0 0 4mm;padding:7mm 8mm;background:#30251d!important;min-height:0}
+    .rpdoc .rp-cover::before{display:none}
+    .rpdoc .rp-cover .wm{width:42mm;height:42mm;right:0;bottom:-5mm}
+    .rpdoc .rp-cover h1{font-size:27pt;margin:2mm 0 3mm}
+    .rpdoc .rp-kick{font-size:8pt}
+    .rpdoc .rp-chips{gap:2mm}
+    .rpdoc .rp-chips span{font-size:8pt;padding:1mm 3mm}
+    .rpdoc .rp-cv{grid-template-columns:35mm 1fr;gap:6mm;margin-top:4mm}
+    .rpdoc .rp-score svg{width:29mm;height:29mm}
+    .rpdoc .rp-score b{font-size:18pt}
+    .rpdoc .rp-head{display:grid;grid-template-columns:repeat(3,1fr);gap:2mm}
+    .rpdoc .rp-head li{font-size:9pt;padding:2mm 3mm}
+    .rpdoc .rp-sec{background:#fff;border:1px solid #ded8ce;border-radius:2mm;padding:4mm;margin:0 0 3mm;box-shadow:none}
+    .rpdoc .rp-h{font-size:14pt;margin:0 0 1mm}
+    .rpdoc .rp-n{width:7mm;height:7mm;border-radius:1.5mm;font-size:10pt}
+    .rpdoc .rp-sub{font-size:8pt;margin:0 0 2mm}
+    .rpdoc .rp-rec-sec{background:#f8f5ef}
+    .rpdoc .rp-recs{display:grid;grid-template-columns:repeat(3,1fr);gap:2mm}
+    .rpdoc .rp-rec{display:grid;grid-template-columns:8mm 1fr;gap:2mm;padding:2mm;background:#fff;border:1px solid #e6dfd3;border-radius:2mm;break-inside:avoid}
+    .rpdoc .rp-rec-n{font-size:9pt}
+    .rpdoc .rp-rec b{font-size:9pt}
+    .rpdoc .rp-rec p{font-size:8pt;margin:1mm 0 0}
+    .rpdoc .rp-arch{padding:3mm;border-radius:2mm}
+    .rpdoc .rp-pc{width:18mm;height:18mm;border-radius:3mm}
+    .rpdoc .rp-pc i{width:14mm;height:14mm}
+    .rpdoc .rp-arch h3{font-size:17pt}
+    .rpdoc .rp-arch p,.rpdoc .rp-trait{font-size:8pt}
+    .rpdoc .rp-traits{grid-template-columns:repeat(3,1fr);gap:2mm;margin-top:2mm}
+    .rpdoc .rp-trait{padding:2mm}
+    .rpdoc .rp-k{grid-template-columns:repeat(6,1fr);gap:2mm}
+    .rpdoc .rp-k div,.rpdoc .rp-qk{padding:2mm;font-size:8pt}
+    .rpdoc .rp-k b,.rpdoc .rp-qk b{font-size:15pt}
+    .rpdoc .rp-form{grid-template-columns:repeat(15,1fr);gap:1mm;margin:2mm 0}
+    .rpdoc .rp-t{height:7mm}
+    .rpdoc .rp-sk{grid-template-columns:70mm 1fr;gap:5mm}
+    .rpdoc .rp-radar{max-width:70mm}
+    .rpdoc .rp-ax{margin-bottom:1.5mm}
+    .rpdoc .rp-axh,.rpdoc .rp-ax small{font-size:8pt}
+    .rpdoc .rp-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:2.5mm}
+    .rpdoc .rp-card{padding:3mm;border-radius:2mm}
+    .rpdoc .rp-card h4{font-size:9pt}
+    .rpdoc .rp-card.wide{grid-column:1/-1}
+    .rpdoc .rp-colr,.rpdoc .rp-leg,.rpdoc .rp-ins{font-size:8pt}
+    .rpdoc .rp-2{gap:4mm}
+    .rpdoc .rp-bars{height:25mm}
+    .rpdoc .rp-bc small{font-size:7pt}
+    .rpdoc .rp-op{grid-template-columns:25mm 1fr;gap:3mm;padding:2.5mm}
+    .rpdoc .rp-tag{font-size:7pt}
+    .rpdoc .rp-q{grid-template-columns:repeat(4,1fr);gap:2mm}
+    .rpdoc .rp-ph{font-size:8pt}
+    .rpdoc .rp-2c{grid-template-columns:1fr 1fr;gap:3mm}
+    .rpdoc .rp-box{padding:3mm}
+    .rpdoc .rp-box li{font-size:8pt;margin-bottom:1mm}
+    .rpdoc .rp-days{grid-template-columns:1fr 1fr;gap:2mm}
+    .rpdoc .rp-day{grid-template-columns:15mm 1fr;gap:2mm;padding:2mm;border-radius:2mm}
+    .rpdoc .rp-day p{font-size:8pt;margin:1mm 0}
+    .rpdoc .rp-dn{font-size:7pt;padding:1mm}
+    .rpdoc .rp-goals{grid-template-columns:repeat(4,1fr);gap:2mm}
+    .rpdoc .rp-goals div{padding:2mm}
+    .rpdoc .rp-goals small{font-size:7pt}
+    .rpdoc .rp-goals b{font-size:11pt}
+    .rpdoc .rp-foot{font-size:7pt;line-height:1.35;margin:3mm 0 0}
+    .rpdoc #rp-share{display:none!important}
+    .rpdoc .rp-cover,.rpdoc .rp-rec,.rpdoc .rp-sec,.rpdoc .rp-day,.rpdoc .rp-op,.rpdoc .rp-card,.rpdoc .rp-trait,.rpdoc .rp-box,.rpdoc .rp-qk{break-inside:avoid}
+    .rpdoc #rp-resumo{break-after:avoid}
+    *{-webkit-print-color-adjust:exact;print-color-adjust:exact}`;
+  return '<!doctype html><html lang="'+(IS_EN?'en':'pt-BR')+'"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+esc(reportTitle+' · '+(RP_LAST&&RP_LAST.name||''))+'</title>'+fonts+'<style>'+css+'</style><style>'+PR+'</style></head><body class="rpdoc">'+$('#rpt-body').innerHTML+'</body></html>';
 }
 function repOpenBlob(doc){const u=URL.createObjectURL(new Blob([doc],{type:'text/html'}));window.open(u,'_blank');setTimeout(()=>URL.revokeObjectURL(u),60000)}
 function repPrint(){
@@ -2546,6 +2641,31 @@ function dailyAngles(d){
   while(out.length<5){k=(Math.imul(k,1103515245)+12345)>>>0;const a=DPOOL[(k>>>8)%DPOOL.length];if(!out.includes(a))out.push(a)}
   return out;
 }
+function localDailyPicks(date,count){
+  const all=[...Z.db.values()].sort((a,b)=>a.id.localeCompare(b.id)),used=new Set(),picked=[],angles=dailyAngles(date);
+  let seed=[...date].reduce((a,c)=>(a*31+c.charCodeAt(0))>>>0,7);
+  const bands=[[0,1300],[1300,1800],[1800,2200],[2200,9999]];
+  const choose=(rows,index)=>rows.length?rows[index%rows.length]:null;
+  for(let i=0;i<count;i++){
+    const [min,max]=bands[Math.min(bands.length-1,Math.floor(i*bands.length/count))];
+    const tag=angles[i%angles.length],inBand=p=>p.r&&p.r>=min&&p.r<max,available=p=>!used.has(p.id);
+    const variants=[
+      all.filter(p=>available(p)&&inBand(p)&&(p.th||[]).includes(tag)&&p.st!=='solved'),
+      all.filter(p=>available(p)&&inBand(p)&&(p.th||[]).includes(tag)),
+      all.filter(p=>available(p)&&inBand(p)&&p.st!=='solved'),
+      all.filter(p=>available(p)&&inBand(p)),
+      all.filter(p=>available(p)&&(p.th||[]).includes(tag)&&p.st!=='solved'),
+      all.filter(p=>available(p)&&(p.th||[]).includes(tag)),
+      all.filter(p=>available(p)&&p.st!=='solved'),
+      all.filter(available)
+    ];
+    const rows=variants.find(a=>a.length)||[];
+    seed=(Math.imul(seed,1664525)+1013904223)>>>0;
+    const puzzle=choose(rows,seed);
+    if(puzzle){used.add(puzzle.id);picked.push(puzzle)}
+  }
+  return picked;
+}
 Z.pack=null;Z.dl=false;Z.dlMsg='';Z.dlErr='';Z.retried=new Set();Z.packRetry=false;
 {const t=new Date();Z.cal={y:t.getFullYear(),m:t.getMonth(),sel:dayKey()}}
 function packLoad(){try{const p=JSON.parse(profileGet('gb.pack'));Z.pack=p&&p.date===dayKey()&&Array.isArray(p.ids)?p:null}catch(e){Z.pack=null}}
@@ -2557,42 +2677,25 @@ function packHistSave(){
   try{profileSet('gb.packhist',JSON.stringify(h))}catch(e){}
 }
 
-/* baixar o pacote: 5 buscas (uma por nível de dificuldade, cada uma de um tema), 10 problemas em ordem crescente */
+/* monta um pacote diário local com dificuldade crescente e sem chamadas à API */
 async function downloadDaily(){
   if(Z.dl)return;Z.dl=true;Z.dlErr='';renderDaily();
   try{
-    await Z.ready;
-    const d=dayKey(),angles=dailyAngles(d),diffs=['easiest','easier','normal','harder','hardest'];let cands=[],rate=false;
-    for(let i=0;i<5&&!rate;i++){
-      Z.dlMsg='Baixando… '+(i+1)+'/5';renderDaily();
-      try{
-        const r=await fetch('https://lichess.org/api/puzzle/batch/'+encodeURIComponent(angles[i])+'?nb=12&difficulty='+diffs[i]);
-        if(r.status===429){rate=true;break}
-        if(r.ok){const j=await r.json();(j.puzzles||[]).forEach(x=>{const p=fromLichess(x);if(p)cands.push(p)})}
-      }catch(e){}
-      await sleep(700);
-    }
-    const seen=new Set();cands=cands.filter(p=>{if(seen.has(p.id))return false;seen.add(p.id);const o=Z.db.get(p.id);return !(o&&o.st==='solved')});
-    if(cands.length<10)[...Z.db.values()].filter(p=>p.src==='lichess'&&p.st!=='solved'&&p.r&&!seen.has(p.id)).forEach(p=>{if(cands.length<30){cands.push(p);seen.add(p.id)}});
-    cands.sort((a,b)=>(a.r||0)-(b.r||0));
-    if(cands.length<5)throw new Error(rate?'rate':'net');
-    const n=Math.min(10,cands.length),pick=[];
-    for(let k=0;k<n;k++){const p=cands[Math.round(k*(cands.length-1)/Math.max(1,n-1))];if(!pick.some(q=>q.id===p.id))pick.push(p)}
-    for(const p of cands){if(pick.length>=n)break;if(!pick.some(q=>q.id===p.id))pick.push(p)}
-    pick.sort((a,b)=>(a.r||0)-(b.r||0));
-    for(const p of pick)await cachePuzzle(p);
+    await loadPuzzleCatalog();
+    const d=dayKey(),pick=localDailyPicks(d,10);
+    if(pick.length<5)throw new Error('The offline catalog has too few puzzles for a daily pack.');
     Z.pack={date:d,ids:pick.map(p=>p.id),res:{}};Z.retried=new Set();Z.packRetry=false;packSave();packHistSave();
-  }catch(e){Z.dlErr=e&&e.message==='rate'?'O Lichess pediu uma pausa. Tente de novo em cerca de 1 minuto.':'Não consegui baixar o pacote agora. Verifique a conexão e tente de novo.'}
+  }catch(error){console.error('Could not prepare the offline daily pack.',error);Z.dlErr='Não foi possível preparar o pacote local. Verifique a conexão e tente novamente.'}
   Z.dl=false;Z.dlMsg='';renderDaily();
 }
-function packStart(retry){Z.mode='pack';Z.packRetry=!!retry;zView('train');window.scrollTo(0,0);nextZ()}
+function packStart(retry){Z.mode='pack';Z.packRetry=!!retry;zView('train');nextZ()}
 function packNote(pz,ok){
   const P0=Z.pack;if(!P0||!pz||!P0.ids.includes(pz.id)||P0.res[pz.id])return;
   P0.res[pz.id]=ok?'ok':'fail';packSave();packHistSave();renderDaily();
 }
 async function packNext(){
   await Z.ready;const P0=Z.pack;
-  if(!P0){Z.mode='new';return nextZ()}
+  if(!P0){Z.mode='new';return}
   if(PZ&&P0.ids.includes(PZ.id)&&!P0.res[PZ.id])packNote(PZ,false);
   let q=P0.ids.filter(id=>!P0.res[id]);
   if(!q.length&&Z.packRetry)q=P0.ids.filter(id=>P0.res[id]==='fail'&&!Z.retried.has(id));
@@ -2600,7 +2703,7 @@ async function packNext(){
   const id=q[0],p=Z.db.get(id);
   if(!p){P0.res[id]='fail';packSave();return packNext()}
   if(Z.packRetry)Z.retried.add(id);
-  setPuzzle({...p,t:'Pacote do dia · '+(P0.ids.indexOf(id)+1)+'/'+P0.ids.length});renderDaily();
+  setPuzzle({...p,t:'Pacote do dia · '+(P0.ids.indexOf(id)+1)+'/'+P0.ids.length},true);renderDaily();
 }
 function calDays(){const m=new Map();Z.log.forEach(e=>{const k=dayKey(e.t),o=m.get(k)||{ok:0,bad:0};e.ok?o.ok++:o.bad++;m.set(k,o)});return m}
 function calStreak(){const m=calDays();let s=0,d=new Date();if(!m.has(dayKey(d.getTime())))d.setDate(d.getDate()-1);while(m.has(dayKey(d.getTime()))){s++;d.setDate(d.getDate()-1)}return s}
@@ -2609,8 +2712,8 @@ function renderDaily(){
   const P0=Z.pack,st=calStreak();
   let cta,sub='10 problemas · dificuldade crescente',nxt=null,done=0,ok=0,n=10;
   if(P0){n=P0.ids.length;done=Object.keys(P0.res).length;ok=Object.values(P0.res).filter(x=>x==='ok').length;nxt=P0.ids.find(id=>!P0.res[id])}
-  if(Z.dl){sub=Z.dlMsg||'Baixando…';cta='<button class="btn gold" disabled>…</button>'}
-  else if(!P0)cta='<button class="btn gold" onclick="downloadDaily()">Baixar pacote do dia</button>';
+  if(Z.dl){sub=Z.dlMsg||'Preparando pacote…';cta='<button class="btn gold" disabled>…</button>'}
+  else if(!P0)cta='<button class="btn gold" onclick="downloadDaily()">Preparar pacote do dia</button>';
   else if(done<n)cta=`<button class="btn gold" onclick="packStart()">${done?'Continuar ('+done+'/'+n+')':'Começar'}</button>`;
   else{sub='Concluído: '+ok+'/'+n+' acertos';cta=ok<n&&!Z.retried.size?'<button class="btn gold" onclick="packStart(1)">Rever erros</button>':'<button class="btn gold" onclick="zView(\'stats\')">Ver calendário</button>'}
   const dots=(P0?P0.ids:Array(10).fill('')).map(id=>`<i class="zd-d ${P0&&P0.res[id]==='ok'?'ok':P0&&P0.res[id]==='fail'?'fail':id&&id===nxt?'cur':''}"></i>`).join('');
@@ -2639,7 +2742,7 @@ function calHtml(){
     <div class="zcal-leg"><span><i style="background:#C0533F"></i>&lt; 40%</span><span><i style="background:#E3B21E"></i>40–59%</span><span><i style="background:#6E9B3E"></i>60–79%</span><span><i style="background:#4F6B3A"></i>80%+</span><span>★ pacote completo</span><button class="btn alt sm" onclick="calToday()">Hoje</button></div>
     <div class="zcal-det">${det}</div></div>`;
 }
-function renderStats(){renderStats0();const el=$('#zv-stats');if(el)el.insertAdjacentHTML('afterbegin',calHtml())}
+function renderStats(){renderStats0();const el=$('#zv-stats');if(el&&Z.log.length)el.insertAdjacentHTML('afterbegin',calHtml())}
 
 /* ---------- cartão para Stories (1080 × 1920) ---------- */
 const RP_TAG={Q:['Converto vantagem e fecho o jogo.','I convert advantages and close out games.'],N:['Partidas curtas, golpes certeiros.','Short games, sharp strikes.'],R:['Resisto até o último lance.','I hold on until the last move.'],B:['Plano e cálculo, lado a lado.','Plan and calculation, side by side.'],P:['Em ascensão: cada partida conta.','On the rise: every game counts.']};
@@ -2720,22 +2823,30 @@ if(IS_EN){
   Object.assign(RP_ARCH.B,{n:"The Strategic Bishop",t:"A balance of planning and calculation, with medium-length games."});
   Object.assign(RP_ARCH.P,{n:"The Rising Pawn",t:"A base under construction: every adjustment here earns a lot of rating."});
   Object.assign(TR,{
-"Navegação principal":"Main navigation","Tabuleiro de exemplo":"Sample board","Quantidade de partidas na primeira importação":"Number of games on the first import","Ritmo do relatório":"Report time control","Quantidade de partidas":"Number of games","Ritmo":"Time control","Período":"Period","Critério":"Criterion","Resultado":"Result","Ritmo do gráfico":"Chart time control","Jogadores seguidos":"Followed players","Buscar adversário ou abertura":"Search opponent or opening","Início da partida":"Start of game","Lance anterior":"Previous move","Próximo lance":"Next move","Fim da partida":"End of game","Gráfico de vantagem da partida":"Game advantage chart","Profundidade da análise":"Analysis depth","PGN da partida":"Game PGN","Seções de problemas":"Puzzle sections","Relatório do jogador":"Player report","Seções do relatório":"Report sections","Linha da abertura":"Opening line","Modo de treino":"Training mode","Precisão partida a partida":"Accuracy game by game","Escala de −10 a +10 peões":"Scale from −10 to +10 pawns","Rating médio dos problemas resolvidos":"Average rating of solved puzzles","Treinar esta categoria":"Train this category","Ver as partidas desta abertura":"See the games with this opening","Mais fortes (+50 ou mais)":"Stronger (+50 or more)","Mais fracos (−50 ou menos)":"Weaker (−50 or less)","Precisão":"Accuracy","Equilibrada":"Balanced","Rápida":"Fast","Profunda":"Deep",
+"Navegação principal":"Main navigation","Tabuleiro de exemplo":"Sample board","Quantidade de partidas na primeira importação":"Number of games on the first import","Ritmo do relatório":"Report time control","Quantidade de partidas":"Number of games","Ritmo":"Time control","Período":"Period","Critério":"Criterion","Resultado":"Result","Ritmo do gráfico":"Chart time control","Jogadores seguidos":"Followed players","Buscar adversário ou abertura":"Search opponent or opening","Início da partida":"Start of game","Lance anterior":"Previous move","Próximo lance":"Next move","Fim da partida":"End of game","Gráfico de vantagem da partida":"Game advantage chart","Profundidade da análise":"Analysis depth","PGN da partida":"Game PGN","Seções de problemas":"Puzzle sections","Relatório do jogador":"Player report","Seções do relatório":"Report sections","Linha da abertura":"Opening line","Modo de treino":"Training mode","Modo":"Mode","Lado":"Side","Precisão partida a partida":"Accuracy game by game","Escala de −10 a +10 peões":"Scale from −10 to +10 pawns","Rating médio dos problemas resolvidos":"Average rating of solved puzzles","Treinar esta categoria":"Train this category","Ver as partidas desta abertura":"See the games with this opening","Mais fortes (+50 ou mais)":"Stronger (+50 or more)","Mais fracos (−50 ou menos)":"Weaker (−50 or less)","Precisão":"Accuracy","Equilibrada":"Balanced","Rápida":"Fast","Profunda":"Deep",
 "Vitórias":"Wins","Empates":"Draws","Derrotas":"Losses","Desistência":"Resignation","Tempo":"Time","Empate":"Draw","Xeque-mate":"Checkmate","Outros":"Other",
 "Analisar pendentes":"Analyze pending","Pelo motor":"By engine","Pelo resultado":"By result","✓ Analisadas":"✓ Analyzed","Pendentes":"Pending","Todas":"All","Sugestões:":"Suggestions:","Anônimo":"Anonymous",
 "Siga um GM (ou qualquer jogador) do Lichess ou do chess.com e veja as últimas partidas dele num toque. Só dados públicos; a lista fica salva neste navegador.":"Follow a GM (or any player) on Lichess or chess.com and see their latest games in one tap. Public data only; the list is saved in this browser.",
 "Digite o usuário de um jogador acima, ou toque numa sugestão, para começar a segui-lo.":"Type a player’s username above, or tap a suggestion, to start following them.",
 "Escolher partida para analisar":"Pick a game to analyze","Prefere outra fonte? Cole um PGN mais abaixo ou abra uma partida de um jogador na aba Seguindo.":"Prefer another source? Paste a PGN below or open a player’s game from the Following tab.",
-"Conecte sua conta para escolher partidas do seu histórico.":"Connect your account to pick games from your history.","Nenhuma partida salva ainda. Sincronize no perfil.":"No games saved yet. Sync in your profile.",
+"Conecte uma conta de xadrez para escolher partidas do seu histórico.":"Connect a chess account to pick games from your history.","Nenhuma partida salva ainda. Sincronize no perfil.":"No games saved yet. Sync in your profile.",
 "Arraste uma peça (ou clique na peça e no destino) para testar uma variação. Cada lance é avaliado na hora. A barra de avaliação vai de −10 a +10 peões.":"Drag a piece (or click the piece and its destination) to try a variation. Every move is evaluated instantly. The evaluation bar goes from −10 to +10 pawns.",
 "Posição inicial":"Starting position","Início da variação":"Start of variation","Duque de Brunswick e Conde Isouard":"Duke of Brunswick and Count Isouard","Carregue uma partida para começar":"Load a game to get started","Carregue uma partida primeiro.":"Load a game first.",
+"Exemplo: Paul Morphy × Duque de Brunswick":"Sample: Paul Morphy vs Duke of Brunswick",
+"Escolha uma partida do seu histórico acima, cole um PGN ou carregue o exemplo identificado. O Stockfish só será carregado quando a análise precisar dele.":"Choose a game from your history above, paste a PGN, or load the clearly labeled sample. Stockfish loads only when analysis needs it.",
+"Nenhuma partida carregada. Escolha uma do histórico, cole um PGN ou use o botão da partida de exemplo.":"No game loaded. Choose one from your history, paste a PGN, or use the sample game button.",
+"Arraste uma peça ou use o teclado: navegue pelas casas com as setas e selecione com Enter ou Espaço. Cada lance é avaliado na hora. A barra vai de −10 a +10 peões.":"Drag a piece or use the keyboard: navigate squares with the arrow keys and select with Enter or Space. Each move is evaluated instantly. The bar ranges from −10 to +10 pawns.",
+"Exemplo: Paul Morphy × Duque de Brunswick":"Sample: Paul Morphy vs Duke of Brunswick",
+"Escolha uma partida do seu histórico acima, cole um PGN ou carregue o exemplo identificado. O Stockfish só será carregado quando a análise precisar dele.":"Choose a game from your history above, paste a PGN, or load the clearly labeled sample. Stockfish loads only when analysis needs it.",
 "Motor indisponível. Verifique a conexão e recarregue a página.":"Engine unavailable. Check your connection and reload the page.","Não consegui carregar o Stockfish 17. Usando o motor reserva…":"Could not load Stockfish 17. Using the backup engine…","Carregando o Stockfish 17 (cerca de 7 MB, só na primeira vez)…":"Loading Stockfish 17 (about 7 MB, first time only)…",
 "Não foi possível carregar o Stockfish. Verifique a conexão com a internet e tente de novo.":"Could not load Stockfish. Check your internet connection and try again.","Não foi possível carregar o Stockfish. Verifique a conexão e tente de novo.":"Could not load Stockfish. Check your connection and try again.",
 "Não consegui ler esse PGN. Cole a partida completa, com os lances numerados.":"Could not read this PGN. Paste the full game with numbered moves.",
 "Mate do pastor":"Scholar’s mate","Mate do corredor":"Back-rank mate","Mate sufocado":"Smothered mate","Garfo de cavalo":"Knight fork","Espeto de torre":"Rook skewer","Solução":"Solution","Solução:":"Solution:","Problema do dia":"Daily puzzle","Problema tático":"Tactical puzzle","Problema resolvido!":"Puzzle solved!","Resolvido!":"Solved!","Buscando problema…":"Fetching puzzle…","Buscando o problema do dia…":"Fetching the daily puzzle…",
+"Ver a solução conta como tentativa com ajuda e zera a sequência atual. Mostrar?":"Revealing the solution counts as a helped attempt and resets your current streak. Show it?",
+"Solução revelada. Esta tentativa será registrada com ajuda e sua sequência foi zerada.":"Solution revealed. This attempt will be recorded as helped and your streak has been reset.",
 "Esse não é o lance. Tente de novo.":"That is not the move. Try again.","Correto, continue.":"Correct, keep going.","Resolvido, mas com erro ou ajuda. Vai para a revisão.":"Solved, but with a mistake or help. It goes to review.",
 "Ver este problema no Lichess":"See this puzzle on Lichess","Mestre":"Master","Avançado":"Advanced","Praticante":"Practitioner","Iniciante":"Beginner","Novo":"New",
-"Problemas de todas as categorias, sorteados.":"Puzzles from every category, drawn at random.","Nenhum erro pendente por enquanto.":"No pending mistakes for now.","Problemas que você errou ou resolveu com ajuda.":"Puzzles you got wrong or solved with help.","O desafio diário escolhido pelo Lichess.":"The daily challenge picked by Lichess.",
+"Problemas de todas as categorias, sorteados.":"Puzzles from every category, drawn at random.","Nenhum erro pendente por enquanto.":"No pending mistakes for now.","Problemas que você errou ou resolveu com ajuda.":"Puzzles you got wrong or solved with help.","O desafio diário escolhido pelo Lichess.":"A different local challenge each day.",
 "O anel mostra seu avanço rumo ao nível Mestre (40 problemas resolvidos sem erro, com 80% de acerto). Os níveis sobem com problemas resolvidos sem erro: Iniciante (1), Praticante (5), Avançado (15) e Mestre (40). A taxa de acerto fica em Estatísticas.":"The ring shows your progress toward Master level (40 puzzles solved without mistakes, with an 80% success rate). Levels go up with puzzles solved without mistakes: Beginner (1), Practitioner (5), Advanced (15) and Master (40). The success rate is in Statistics.",
 "Seu desempenho em problemas":"Your puzzle performance","problemas resolvidos":"puzzles solved","tentativas":"attempts","taxa de acerto":"success rate","tempo mediano":"median time","melhor sequência":"best streak","dias seguidos":"days in a row","dia seguido":"day in a row","rating médio resolvido":"average solved rating","mais difícil resolvido":"hardest solved","Últimos 14 dias":"Last 14 days","Problemas por dia nos últimos 14 dias":"Puzzles per day in the last 14 days","acertos":"correct","erros":"mistakes","Por nível de dificuldade":"By difficulty level","Rating dos problemas resolvidos":"Rating of solved puzzles","Média móvel dos últimos 10 acertos.":"Moving average of the last 10 solved.","Por categoria":"By category","Clique para treinar. Acertos/tentativas · taxa.":"Click to train. Correct/attempts · rate.","Histórico recente":"Recent history","Zerar progresso dos problemas":"Reset puzzle progress","Estatísticas de problemas":"Puzzle statistics",
 "Resolva alguns problemas e aqui aparecem taxa de acerto, tempo, sequências, desempenho por categoria e histórico.":"Solve a few puzzles and your success rate, time, streaks, performance by category and history will appear here.",
@@ -2783,6 +2894,7 @@ if(IS_EN){
 "Relógio":"Clock","Resiliência":"Resilience","Início de partida":"Game start","Rivais fortes":"Strong rivals","Regularidade":"Consistency",
 "Pontuação nas partidas (vitórias + ½ empates).":"Score in the games (wins + ½ draws).","Quanto você evita perder por tempo.":"How well you avoid losing on time.","Rendimento logo depois de uma derrota.":"Performance right after a loss.","Quanto você evita derrotas em até 20 lances.":"How well you avoid losses within 20 moves.","Desempenho contra adversários 50+ pontos acima.":"Performance against opponents 50+ points higher.","Precisão média medida pelo Stockfish.":"Average accuracy measured by Stockfish.","Evitar longas sequências de derrotas.":"Avoiding long losing streaks.",
 "Forma recente":"Recent form","Da partida mais antiga (esquerda) à mais recente. ○ brancas · ● pretas · ⏱ derrota por tempo.":"From the oldest game (left) to the most recent. ○ White · ● Black · ⏱ loss on time.",
+"Treino recomendado":"Recommended training","Temas escolhidos a partir dos padrões observados nas suas partidas. Use como orientação, não como diagnóstico.":"Themes selected from patterns in your games. Use these as guidance, not as a diagnosis.",
 "partidas":"games","pontuação":"score","maior seq. de vitórias":"longest win streak","maior seq. de derrotas":"longest loss streak","Mapa de habilidades":"Skills map","Seis índices de 0 a 100 calculados a partir das suas partidas.":"Six indexes from 0 to 100 calculated from your games.",
 "Seu jogo em detalhe":"Your game in detail","Por cor":"By color","Contra quem você joga":"Who you play against","Duração das partidas (lances)":"Game length (moves)","Como terminam":"How they end","Quando você rende mais":"When you play best","Altura da barra = pontuação. Verde ≥ 55%, âmbar ≥ 40%.":"Bar height = score. Green ≥ 55%, amber ≥ 40%.",
 "♔ Brancas":"♔ White","♚ Pretas":"♚ Black","Mais fortes (+50)":"Stronger (+50)","Parecidos (±50)":"Similar (±50)","Mais fracos (−50)":"Weaker (−50)","até 20":"up to 20","Dom":"Sun","Seg":"Mon","Ter":"Tue","Qua":"Wed","Qui":"Thu","Sex":"Fri","Sáb":"Sat","Madrugada":"Early morning","Manhã":"Morning","Tarde":"Afternoon","Noite":"Evening",
@@ -2899,7 +3011,7 @@ if(IS_EN){
 [/^(O Lichess pediu uma pausa; |Sem conexão com o Lichess; |Não há problemas novos; )repetindo um já resolvido\. (.*)$/,m=>({"O Lichess pediu uma pausa; ":"Lichess asked for a pause; ","Sem conexão com o Lichess; ":"No connection to Lichess; ","Não há problemas novos; ":"There are no new puzzles; "})[m[1]]+"repeating one already solved. "+tr(m[2])],
 [/^(\d+) lances carregados\.$/,"$1 moves loaded."]
   ].forEach(r=>TRX.push(r));
-  Object.assign(TR,{"Pacote do dia":"Daily pack","10 problemas · dificuldade crescente":"10 puzzles · increasing difficulty","Baixar pacote do dia":"Download daily pack","Começar":"Start","Rever erros":"Retry mistakes","Ver calendário":"See calendar","Calendário ›":"Calendar ›","Calendário":"Calendar","Mês anterior":"Previous month","Próximo mês":"Next month","dias ativos no mês":"active days this month","★ pacote completo":"★ full pack","Hoje":"Today","Nenhum problema neste dia.":"No puzzles on this day.","Baixando…":"Downloading…","O Lichess pediu uma pausa. Tente de novo em cerca de 1 minuto.":"Lichess asked for a pause. Try again in about 1 minute.","Não consegui baixar o pacote agora. Verifique a conexão e tente de novo.":"Could not download the pack right now. Check your connection and try again.","Pacote concluído! Veja o resultado no cartão acima.":"Pack complete! See the result in the card above.","Cartão para Stories":"Story card","Formato vertical 1080 × 1920, pronto para o Instagram. Toque em compartilhar ou baixe a imagem.":"Vertical 1080 × 1920 format, ready for Instagram. Tap share or download the image.","Compartilhar":"Share","Baixar PNG":"Download PNG","Mostra seu Índice Gambito, arquétipo e números-chave.":"Shows your Gambito Index, archetype and key numbers."});
+  Object.assign(TR,{"Pacote do dia":"Daily pack","10 problemas · dificuldade crescente":"10 puzzles · increasing difficulty","Baixar pacote do dia":"Prepare daily pack","Preparar pacote do dia":"Prepare daily pack","Começar":"Start","Rever erros":"Retry mistakes","Ver calendário":"See calendar","Calendário ›":"Calendar ›","Calendário":"Calendar","Mês anterior":"Previous month","Próximo mês":"Next month","dias ativos no mês":"active days this month","★ pacote completo":"★ full pack","Hoje":"Today","Nenhum problema neste dia.":"No puzzles on this day.","Baixando…":"Downloading…","Preparando pacote…":"Preparing pack…","Preparando problema local…":"Loading local puzzle…","Um desafio local diferente a cada dia.":"A different local challenge each day.","O Lichess pediu uma pausa. Tente de novo em cerca de 1 minuto.":"Lichess asked for a pause. Try again in about 1 minute.","Não consegui baixar o pacote agora. Verifique a conexão e tente de novo.":"Could not download the pack right now. Check your connection and try again.","Não foi possível preparar o pacote local. Verifique a conexão e tente novamente.":"Could not prepare the offline pack. Check your connection and try again.","Pacote concluído! Veja o resultado no cartão acima.":"Pack complete! See the result in the card above.","Cartão para Stories":"Story card","Formato vertical 1080 × 1920, pronto para o Instagram. Toque em compartilhar ou baixe a imagem.":"Vertical 1080 × 1920 format, ready for Instagram. Tap share or download the image.","Compartilhar":"Share","Baixar PNG":"Download PNG","Mostra seu Índice Gambito, arquétipo e números-chave.":"Shows your Gambito Index, archetype and key numbers.","Refazer":"Retry"});
   [
 [/^Baixando… (\d)\/5$/,"Downloading… $1/5"],[/^Continuar \((\d+)\/(\d+)\)$/,"Continue ($1/$2)"],[/^Concluído: (\d+)\/(\d+) acertos$/,"Completed: $1/$2 correct"],
 [/^(.*) · 🔥 (\d+) (dia|dias)$/,m=>tr(m[1])+" · 🔥 "+m[2]+(m[2]==="1"?" day":" days")],[/^Pacote do dia · (\d+)\/(\d+)$/,"Daily pack · $1/$2"],
@@ -2921,7 +3033,7 @@ if(IS_EN){
     "O pacote diário, histórico de relatórios, idioma e outras preferências locais não fazem parte da sincronização atual. Se o usuário optar por importar dados de uma versão anterior do app, eles são mesclados no perfil Gambito ativo somente após confirmação.":"The daily pack, report history, language and other local preferences are not part of current sync. If the user chooses to import data from an older app version, it is merged into the active Gambito profile only after confirmation.",
     "O pacote diário, histórico de relatórios, idioma e outras preferências locais não fazem parte da sincronização atual. Se o usuário optar por importar dados de uma versão anterior, eles são mesclados no perfil Gambito ativo somente após confirmação.":"The daily pack, report history, language and other local preferences are not part of current sync. If the user chooses to import data from an older version, it is merged into the active Gambito profile only after confirmation.",
     "Serviços externos":"External services",
-    "O app consulta APIs públicas do Lichess e do chess.com para obter perfis, partidas e problemas. Também carrega bibliotecas, fontes e o motor Stockfish de provedores externos. Esses provedores recebem as solicitações necessárias para entregar o recurso. A conta e os dados sincronizados são armazenados no Supabase configurado pelo operador do Gambito.":"The app queries public Lichess and chess.com APIs for profiles, games and puzzles. It also loads libraries, fonts and the Stockfish engine from external providers. Those providers receive the requests needed to deliver the feature. Gambito account and synced data are stored in the Supabase project configured by the operator.",
+    "O app consulta APIs públicas do Lichess e do chess.com para obter perfis e partidas. Os problemas táticos são carregados de um catálogo offline distribuído com o app. Também carrega bibliotecas, fontes e o motor Stockfish de provedores externos. Esses provedores recebem as solicitações necessárias para entregar o recurso. A conta e os dados sincronizados são armazenados no Supabase configurado pelo operador do Gambito.":"The app queries public Lichess and chess.com APIs for profiles and games. Tactical puzzles are loaded from an offline catalog distributed with the app. It also loads libraries, fonts and the Stockfish engine from external providers. Those providers receive the requests needed to deliver the feature. Gambito account and synced data are stored in the Supabase project configured by the operator.",
     "Armazenamento, exportação e exclusão":"Storage, export and deletion",
     "Os dados locais são separados por perfil de navegador e por conta Gambito autenticada. Qualquer pessoa com acesso ao mesmo perfil do navegador pode acessar os dados locais desse perfil. “Apagar dados deste perfil neste dispositivo” remove a cópia local, mas não exclui a cópia na nuvem. A exclusão da conta Gambito remove a conta e os dados associados na nuvem; a exportação de backup permite baixar uma cópia local.":"Local data is separated by browser profile and authenticated Gambito account. Anyone with access to the same browser profile can access that profile’s local data. “Clear this profile’s data on this device” removes the local copy but not the cloud copy. Deleting a Gambito account removes the account and associated cloud data; backup export downloads a local copy.",
     "Contato e retenção":"Contact and retention",

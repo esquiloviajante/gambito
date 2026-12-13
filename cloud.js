@@ -83,9 +83,9 @@
   window.GambitoCloud = {
     configured: Boolean(client),
     configurationMessage: !config.url || !config.anonKey
-      ? 'Configure a URL e a chave pública do Supabase em supabase-config.js para ativar contas.'
+      ? 'A conta Gambito e a sincronização na nuvem ainda não estão disponíveis. Suas partidas e seu progresso continuam salvos neste navegador.'
       : !client
-        ? 'Não foi possível carregar o cliente Supabase. Verifique a conexão e recarregue o app.'
+        ? 'Não foi possível iniciar os recursos de nuvem. Você pode continuar usando o app com os dados salvos neste navegador.'
         : '',
     getUser,
     readAllData,

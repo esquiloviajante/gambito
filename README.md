@@ -20,7 +20,9 @@ Depois de publicar, abra o endereço HTTPS no Chrome do celular e use “Instala
 
 ## Dados e serviços externos
 
-Não são solicitadas senhas das plataformas. O app consulta dados públicos do Lichess e do chess.com; partidas e análises ficam no navegador por padrão, podem ser exportadas/importadas pelo perfil e, após configurar uma conta Gambito, sincronizadas com a nuvem mediante ação explícita do usuário. O navegador também solicita recursos de terceiros usados pela interface, como fontes, bibliotecas e Stockfish. Os termos desses serviços e as obrigações legais aplicáveis devem ser revisados antes de um lançamento comercial.
+Não são solicitadas senhas das plataformas. O app consulta dados públicos do Lichess e do chess.com; problemas táticos são servidos por um catálogo offline local. Partidas e análises ficam no navegador por padrão, podem ser exportadas/importadas pelo perfil e, após configurar uma conta Gambito, sincronizadas com a nuvem mediante ação explícita do usuário. O navegador também solicita recursos de terceiros usados pela interface, como fontes, bibliotecas e Stockfish. Os termos desses serviços e as obrigações legais aplicáveis devem ser revisados antes de um lançamento comercial.
+
+O arquivo `data/puzzles.json` contém uma seleção compacta de problemas, distribuída em temas e faixas de rating. Ele é carregado na primeira vez que a pessoa abre um problema e fica no cache offline do PWA. Para regenerá-lo a partir do banco SQLite de origem, execute `python scripts/build_puzzle_catalog.py CAMINHO\lichess_puzzles.sqlite3`. O arquivo-fonte não é necessário em produção. Verifique a licença e mantenha os créditos do conjunto de dados usado antes de redistribuir o catálogo.
 
 As atribuições atualmente exibidas no rodapé devem ser mantidas. Este README descreve o comportamento técnico do app e não substitui uma política de privacidade, termos de uso ou revisão jurídica do produto.
 

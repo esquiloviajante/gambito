@@ -33,7 +33,7 @@
     <a href="#/problemas" data-t="problemas"><svg class="ic" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/></svg><span>Problemas</span></a>
     <a href="#/aberturas" data-t="aberturas"><svg class="ic" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z"/><path d="M4 19V5M9 8h6"/></svg><span>Aberturas</span></a>
   </nav>
-  <button class="lgb" id="lgb" aria-label="Language / Idioma"></button>
+  <button class="lgb" id="lgb" aria-label="Idioma"></button>
 </header>
 <main>
 
@@ -44,7 +44,7 @@
       <h1 id="hh1">Cada partida perdida guarda uma lição.</h1>
       <p class="lead" id="hlead">Conecte sua conta do Lichess ou do chess.com, guarde seus jogos num banco de dados local, revise lance a lance com o Stockfish e treine as táticas que você mais deixa passar.</p>
       <div class="row">
-        <button class="btn" id="hcon" onclick="show('perfil')">Conectar minha conta</button>
+        <button class="btn" id="hcon" onclick="openPlatformAccount()">Conectar Lichess ou chess.com</button>
         <button class="btn alt" id="hana" onclick="show('analise')">Abrir a análise</button>
         <button class="btn alt" id="hope" onclick="show('aberturas')" hidden>Treinar aberturas</button>
       </div>
@@ -56,12 +56,12 @@
   <div class="stack">
     <div class="two">
       <div class="card">
-        <h2>Sua conta</h2>
+        <h2>Conta de xadrez</h2>
         <div id="hacc"></div>
       </div>
       <div class="card">
         <h2>Desempenho recente</h2>
-        <p class="mut" id="dmsg">Conecte sua conta para ver seus ratings e o saldo das últimas partidas.</p>
+        <p class="mut" id="dmsg">Conecte uma conta de xadrez para ver seus ratings e o saldo das últimas partidas.</p>
         <div id="wdl"></div>
         <div class="rt" id="rt"></div>
       </div>
@@ -78,8 +78,28 @@
 <section id="perfil">
   <div class="stack">
     <div class="card">
-      <h2>Conta Gambito</h2>
-      <p class="mut">Crie uma conta para sincronizar partidas, análises e progresso de problemas entre dispositivos. O app continua gratuito e também pode ser usado sem cadastro. A sincronização é manual e pede confirmação antes do primeiro envio.</p>
+      <h2>Contas de xadrez</h2>
+      <p class="mut">Usamos as APIs públicas do Lichess e do chess.com para perfis e partidas; problemas táticos vêm de um catálogo local. Nenhuma senha é pedida. O navegador também carrega bibliotecas e fontes de terceiros. Partidas e análises ficam salvas neste navegador (IndexedDB).</p>
+      <div class="row">
+        <select id="plat" aria-label="Plataforma"><option value="lichess">Lichess</option><option value="chesscom">chess.com</option></select>
+        <input id="user" placeholder="Nome de usuário" aria-label="Nome de usuário" autocomplete="off" autocapitalize="off" spellcheck="false" style="flex:1;min-width:140px">
+        <select id="imp" aria-label="Quantidade de partidas na primeira importação"><option value="100">Importar 100 partidas</option><option value="300" selected>Importar 300 partidas</option><option value="1000">Importar 1000 partidas</option></select>
+        <button class="btn" id="cbtn">Conectar</button>
+      </div>
+      <p class="say mut" id="cmsg" style="margin:10px 0 0" role="status" aria-live="polite"></p>
+      <p class="say bad" id="pf-store" style="margin:6px 0 0;font-weight:500" hidden>O armazenamento local não está disponível neste navegador ou modo privado. Os dados valem só até fechar a página. Use "Exportar backup" para não perdê-los.</p>
+      <div class="pf-accs" id="pf-accs" role="group" aria-label="Contas salvas"></div>
+      <div class="row" style="margin-top:14px">
+        <button class="btn alt sm" onclick="exportDB()">Exportar backup</button>
+        <button class="btn alt sm" onclick="$('#imf').click()">Importar backup</button>
+        <button class="btn alt sm" id="cloud-clear-local">Apagar dados deste perfil neste dispositivo</button>
+        <input type="file" id="imf" accept="application/json,.json" hidden>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Conta Gambito (opcional)</h2>
+      <p class="mut">Crie uma conta Gambito para sincronizar partidas, análises e progresso de problemas entre dispositivos. Você não precisa dela para usar o app: conecte seu usuário Lichess ou chess.com acima para importar suas partidas neste navegador. A sincronização na nuvem é manual e pede confirmação antes do primeiro envio.</p>
       <p class="mut">Dados locais são separados por perfil do navegador e conta Gambito. Quem tem acesso ao mesmo perfil do navegador também pode acessar os dados locais.</p>
       <div id="cloud-signed-out">
         <form id="cloud-auth-form">
@@ -110,25 +130,6 @@
         <button class="btn" type="submit">Atualizar senha</button>
       </form>
       <p class="say mut" id="cloud-message" style="margin:10px 0 0" role="status" aria-live="polite"></p>
-    </div>
-    <div class="card">
-      <h2>Contas</h2>
-      <p class="mut">Usamos as APIs públicas do Lichess e do chess.com; nenhuma senha é pedida. O navegador também carrega bibliotecas e fontes de terceiros. Partidas e análises ficam salvas neste navegador (IndexedDB).</p>
-      <div class="row">
-        <select id="plat" aria-label="Plataforma"><option value="lichess">Lichess</option><option value="chesscom">chess.com</option></select>
-        <input id="user" placeholder="Nome de usuário" aria-label="Nome de usuário" autocomplete="off" autocapitalize="off" spellcheck="false" style="flex:1;min-width:140px">
-        <select id="imp" aria-label="Quantidade de partidas na primeira importação"><option value="100">Importar 100 partidas</option><option value="300" selected>Importar 300 partidas</option><option value="1000">Importar 1000 partidas</option></select>
-        <button class="btn" id="cbtn">Conectar</button>
-      </div>
-      <p class="say mut" id="cmsg" style="margin:10px 0 0" role="status" aria-live="polite"></p>
-      <p class="say bad" id="pf-store" style="margin:6px 0 0;font-weight:500" hidden>O armazenamento local não está disponível neste navegador ou modo privado. Os dados valem só até fechar a página. Use "Exportar backup" para não perdê-los.</p>
-      <div class="pf-accs" id="pf-accs" role="group" aria-label="Contas salvas"></div>
-      <div class="row" style="margin-top:14px">
-        <button class="btn alt sm" onclick="exportDB()">Exportar backup</button>
-        <button class="btn alt sm" onclick="$('#imf').click()">Importar backup</button>
-        <button class="btn alt sm" id="cloud-clear-local">Apagar dados deste perfil neste dispositivo</button>
-        <input type="file" id="imf" accept="application/json,.json" hidden>
-      </div>
     </div>
 
     <div class="card pf-sync" id="pf-sync" hidden role="status" aria-live="polite">
@@ -164,6 +165,14 @@
     <div id="apk-f"></div>
     <div id="apk-list"></div>
     <p class="mut apk-hint">Prefere outra fonte? Cole um PGN mais abaixo ou abra uma partida de um jogador na aba Seguindo.</p></details>
+  <div class="card" style="margin:14px 0">
+    <details>
+      <summary>Cole um PGN ou carregue a partida de exemplo</summary>
+      <p class="mut">Escolha uma partida do seu histórico acima, cole um PGN ou carregue o exemplo identificado. O Stockfish só será carregado quando a análise precisar dele.</p>
+      <textarea id="pgn" placeholder="1. e4 e5 2. Nf3 Nc6 3. Bb5 a6 …" aria-label="PGN da partida"></textarea>
+      <div class="row" style="margin-top:10px"><button class="btn" onclick="loadPGN($('#pgn').value)">Carregar partida</button><button class="btn alt" onclick="loadPGN(SAMPLE)">Exemplo: Paul Morphy × Duque de Brunswick</button></div>
+    </details>
+  </div>
   <div class="an">
     <div class="bg">
       <div class="pbar top" id="bt"></div>
@@ -178,6 +187,10 @@
         <button class="btn alt" onclick="flipB()">Girar tabuleiro</button>
         <button class="btn alt" id="vx" onclick="exitV()" hidden>Voltar à partida</button>
       </div>
+      <div class="row review-actions">
+        <button class="btn" id="rbtn" onclick="review()" disabled>Revisar partida</button>
+        <select id="spd" aria-label="Profundidade da análise"><option value="250">Rápida</option><option value="600" selected>Equilibrada</option><option value="1500">Profunda</option></select>
+      </div>
     </div>
 
     <div class="rv">
@@ -186,7 +199,7 @@
       <div class="ml" id="ml"></div>
       <label class="mut"><input type="checkbox" id="arr" checked onchange="paint()"> Mostrar a melhor continuação com uma seta</label>
 
-      <p class="mut" style="margin:0">Arraste uma peça (ou clique na peça e no destino) para testar uma variação. Cada lance é avaliado na hora. A barra de avaliação vai de −10 a +10 peões.</p>
+      <p class="mut" style="margin:0">Arraste uma peça ou use o teclado: navegue pelas casas com as setas e selecione com Enter ou Espaço. Cada lance é avaliado na hora. A barra vai de −10 a +10 peões.</p>
 
       <div id="rev" style="display:none;gap:16px">
         <div class="acc"><div class="w"><small>Brancas</small><strong id="acw">–</strong><small>precisão</small></div><div class="b"><small>Pretas</small><strong id="acb">–</strong><small>precisão</small></div></div>
@@ -194,22 +207,11 @@
         <div class="ct" id="ct"></div>
       </div>
 
-      <div class="row">
-        <button class="btn" id="rbtn" onclick="review()">Revisar partida</button>
-        <select id="spd" aria-label="Profundidade da análise"><option value="250">Rápida</option><option value="600" selected>Equilibrada</option><option value="1500">Profunda</option></select>
-      </div>
       <div class="prog" id="prog"><i id="pbar"></i></div>
-      <p class="mut" id="amsg" style="margin:0" role="status" aria-live="polite"></p>
+      <p class="mut" id="amsg" style="margin:0" role="status" aria-live="polite">Nenhuma partida carregada. Escolha uma do histórico, cole um PGN ou use o botão da partida de exemplo.</p>
     </div>
   </div>
 
-  <div class="card" style="margin-top:22px">
-    <details>
-      <summary>Importar outra partida (PGN)</summary>
-      <textarea id="pgn" placeholder="1. e4 e5 2. Nf3 Nc6 3. Bb5 a6 …" aria-label="PGN da partida"></textarea>
-      <div class="row" style="margin-top:10px"><button class="btn" onclick="loadPGN($('#pgn').value)">Carregar partida</button><button class="btn alt" onclick="loadPGN(SAMPLE)">Usar a partida de exemplo</button></div>
-    </details>
-  </div>
 </section>
 
 <section id="aberturas">
@@ -246,7 +248,7 @@
       <div class="row pz-act">
         <button class="btn alt" onclick="hint()">Dica</button>
         <button class="btn alt" onclick="sol()">Solução</button>
-        <button class="btn" id="pnext" onclick="nextZ()">Próximo<span class="hm"> problema</span></button>
+        <button class="btn" id="pnext" aria-label="Próximo problema" onclick="nextZ()">Próximo<span class="hm"> problema</span></button>
       </div>
       <p class="mut pz-sol" id="psol" style="margin:0"></p>
       <div class="stat pz-stat"><div><b id="cnt">0</b><span class="mut">resolvidos</span></div><div><b id="stk">0</b><span class="mut">em sequência</span></div></div>
@@ -268,7 +270,7 @@
     <p>Sem cadastro Gambito, contas externas, partidas, análises, problemas e progresso ficam no armazenamento local do navegador. O Gambito não solicita senhas do Lichess nem do chess.com. Para a conta Gambito, o Supabase processa o e-mail e a senha de autenticação; a sincronização, iniciada pelo usuário, pode enviar contas externas, partidas, análises, problemas, histórico de problemas e preferências de jogadores seguidos e aberturas.</p>
     <p>O pacote diário, histórico de relatórios, idioma e outras preferências locais não fazem parte da sincronização atual. Se o usuário optar por importar dados de uma versão anterior, eles são mesclados no perfil Gambito ativo somente após confirmação.</p>
     <h2>Serviços externos</h2>
-    <p>O app consulta APIs públicas do Lichess e do chess.com para obter perfis, partidas e problemas. Também carrega bibliotecas, fontes e o motor Stockfish de provedores externos. Esses provedores recebem as solicitações necessárias para entregar o recurso. A conta e os dados sincronizados são armazenados no Supabase configurado pelo operador do Gambito.</p>
+    <p>O app consulta APIs públicas do Lichess e do chess.com para obter perfis e partidas. Os problemas táticos são carregados de um catálogo offline distribuído com o app. Também carrega bibliotecas, fontes e o motor Stockfish de provedores externos. Esses provedores recebem as solicitações necessárias para entregar o recurso. A conta e os dados sincronizados são armazenados no Supabase configurado pelo operador do Gambito.</p>
     <h2>Armazenamento, exportação e exclusão</h2>
     <p>Os dados locais são separados por perfil de navegador e por conta Gambito autenticada. Qualquer pessoa com acesso ao mesmo perfil do navegador pode acessar os dados locais desse perfil. “Apagar dados deste perfil neste dispositivo” remove a cópia local, mas não exclui a cópia na nuvem. A exclusão da conta Gambito remove a conta e os dados associados na nuvem; a exportação de backup permite baixar uma cópia local.</p>
     <h2>Contato e retenção</h2>
@@ -291,9 +293,7 @@
 </section>
 <footer>Peças: Cburnett (Colin M. L. Burnett), licença GPLv2+. Motor: Stockfish.js. Dados: Lichess e chess.com. <a href="#/privacidade" data-route="privacidade">Privacidade</a> · <a href="#/termos" data-route="termos">Termos</a></footer>
 <div id="rpt" hidden role="dialog" aria-label="Relatório do jogador"><div class="rpt-bar"><button class="btn sm" onclick="closeReport()">← Fechar</button><b>Relatório do jogador</b><button class="btn sm" onclick="repPrint()">Salvar PDF</button></div><div id="rpt-body"></div></div>
-<div id="pdock" aria-hidden="true"><i class="pdslot"></i></div>
-<div id="pawn" role="presentation" aria-hidden="true"><span class="pw-tip" id="pwtip">Arraste o peão até uma aba para navegar</span><i class="pwi p-wP"></i></div>
-<div class="lang" id="lang" role="dialog" aria-modal="true" aria-label="Language / Idioma" hidden><div class="lg-card"><div class="logo">♞ Gambito</div><h2>Choose your language<br>Escolha o idioma</h2><div class="row" style="justify-content:center"><button class="btn" onclick="setLang('en')">English</button><button class="btn" onclick="setLang('pt')">Português</button></div></div></div>
+<div class="lang" id="lang" role="dialog" aria-modal="true" aria-label="Idioma" hidden><div class="lg-card"><div class="logo">♞ Gambito</div><h2>Escolha o idioma</h2><div class="row" style="justify-content:center"><button class="btn" onclick="setLang('en')">English</button><button class="btn" onclick="setLang('pt')">Português</button></div></div></div>
 <script src="./app.js" defer></script>
 </body>
 </html>

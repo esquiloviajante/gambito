@@ -1,5 +1,5 @@
 // Service worker do Gambito. Para forçar atualização nos aparelhos, aumente a versão.
-const V='gambito-v14';
+const V='gambito-v28';
 const SHELL=['./','index.html','app.js','cloud.js','supabase-config.js','styles.css','manifest.json','icons/icon-192.png','icons/icon-512.png','icons/icon-maskable-512.png','icons/apple-touch-icon.png'];
 // Só estes hosts são guardados (bibliotecas, fontes e Stockfish). APIs do Lichess e chess.com nunca passam pelo cache.
 const CDN=['cdnjs.cloudflare.com','cdn.jsdelivr.net','unpkg.com','fonts.googleapis.com','fonts.gstatic.com'];
