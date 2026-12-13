@@ -2441,7 +2441,14 @@ function repBuild(){
     if(bl2>=1)tips.push({ic:'🔍',t:'Erros graves',d:`Você comete em média ${bl2.toFixed(1)} erros graves por partida. Antes de cada lance, procure capturas, xeques e ameaças do adversário.`,go:'problemas',b:'Treinar táticas',m:'15 min'});
     if(pv.length>1&&pv[0][1]>=pv[1][1]*1.3)tips.push({ic:'📚',t:`Fase mais fraca: ${PHN[pv[0][0]].toLowerCase()}`,d:`É onde você mais perde vantagem por lance. Dedique parte do treino a ${pv[0][0]==='o'?'aberturas':pv[0][0]==='m'?'táticas e planos de meio-jogo':'finais'}.`,m:'20 min'});
   }else tips.push({ic:'🧠',t:'Analise suas partidas',d:'Com 5 ou mais partidas analisadas pelo Stockfish, o relatório passa a incluir precisão, erros graves e a fase mais fraca.',go:'perfil',b:'Ir ao Perfil',m:'10 min'});
-  const fill=[{ic:'♜',t:'Finais básicos',d:'Revise finais de torre e de peões: rei ativo, oposição e a posição de Lucena.',m:'20 min'},{ic:'✎',t:'Revisão de uma derrota',d:'Escolha a derrota mais recente, analise-a com o motor e anote o erro decisivo.',go:'analise',b:'Abrir análise',m:'20 min'},{ic:'♞',t:'Mates e garfos',d:'Resolva 15 problemas de mate em 1–2 lances e garfos.',go:'problemas',b:'Treinar táticas',m:'15 min'}];
+  const fill=[
+    {ic:'♜',t:'Finais básicos',d:'Revise finais de torre e de peões: rei ativo, oposição e a posição de Lucena.',m:'20 min'},
+    {ic:'✎',t:'Revisão de uma derrota',d:'Escolha a derrota mais recente, analise-a com o motor e anote o erro decisivo.',go:'analise',b:'Abrir análise',m:'20 min'},
+    {ic:'♞',t:'Mates e garfos',d:'Resolva 15 problemas de mate em 1–2 lances e garfos.',go:'problemas',b:'Treinar táticas',m:'15 min'},
+    {ic:'📖',t:'Revisão de abertura',d:'Revise uma linha que apareceu nas suas partidas e pratique o plano para os primeiros lances.',go:'aberturas',b:'Treinar aberturas',m:'15 min'},
+    {ic:'🎯',t:'Cálculo tático',d:'Resolva problemas sem mover as peças: liste xeques, capturas e ameaças antes de escolher.',go:'problemas',b:'Treinar táticas',m:'15 min'},
+    {ic:'♟',t:'Partida com um foco',d:'Jogue uma partida do ritmo analisado e concentre-se em aplicar o principal ajuste deste relatório.',m:'20 min'}
+  ];
   const plan=[...tips,...fill].slice(0,6);
   plan.push({ic:'★',t:'Aplique tudo em 3 partidas',d:'Jogue 3 partidas do mesmo ritmo com atenção ao ponto mais fraco e compare com este relatório.',m:'45 min'});
   const puzzleRecs=[];
@@ -2485,8 +2492,30 @@ function repBuild(){
   /* qualidade do motor */
   const qual=an.length?`<div class="rp-q"><div class="rp-qk"><b>${acc.toFixed(1)}%</b><small>precisão média</small></div><div class="rp-qk"><b>${bl2.toFixed(1)}</b><small>erros graves por partida</small></div><div class="rp-qk"><b>${ms2.toFixed(1)}</b><small>erros por partida</small></div><div class="rp-qk"><b>${an.length}</b><small>partidas analisadas</small></div></div>${pv.length?`<p class="rp-sub" style="margin-top:12px">Chance de vitória perdida por lance, por fase:</p>${['o','m','e'].map(f=>{const x=pv.find(y=>y[0]===f);return x?`<div class="rp-ph"><span>${PHN[f]}</span><div class="rp-track"><i style="width:${Math.min(100,x[1]*4)}%;background:${x[1]>=pv[0][1]?'#C0533F':'#C98E1A'}"></i></div><small>${x[1].toFixed(1)}%</small></div>`:''}).join('')}`:''}`
     :`<div class="rp-cta">Nenhuma destas partidas foi analisada ainda. <button class="btn sm no-print" data-go="perfil">Analisar partidas</button></div>`;
+  const critical=an.flatMap(x=>{
+    const g=gs.find(y=>y.id===x.id);
+    return g?(x.crit||[]).map(c=>({...c,g})):[]}
+  ).filter(c=>Number.isInteger(c.ply)&&c.ply>0&&Number.isFinite(c.loss)&&c.loss>=0&&typeof c.san==='string')
+    .sort((x,y)=>y.loss-x.loss).slice(0,3);
+  let criticalPositionErrors=0;
+  const criticalCards=critical.map(c=>{
+    let board='';
+    try{
+      const game=new Chess();
+      if(game.load_pgn(c.g.pgn,{sloppy:true})){
+        const history=game.history({verbose:true});
+        game.reset();
+        history.slice(0,Math.max(0,c.ply-1)).forEach(m=>game.move(m));
+        board=rpBoard(game.fen(),c.g.col==='b');
+      }else criticalPositionErrors++;
+    }catch(e){criticalPositionErrors++}
+    if(!board)return '';
+    const moveNo=Math.ceil(c.ply/2),notation=`${moveNo}${c.g.col==='b'?'...':'.'} ${c.san}`;
+    return `<article class="rp-mistake">${board}<div><small>${IS_EN?'CRITICAL POSITION':'POSIÇÃO CRÍTICA'} · ${esc(fmtDate(c.g.t))}</small><b>${esc(notation)}</b><p>${IS_EN?'You played':'Você jogou'} <strong>${esc(c.san)}</strong>; ${IS_EN?'the engine recommends':'o motor recomenda'} <strong>${esc(c.best||(IS_EN?'move unavailable':'alternativa não disponível'))}</strong>.</p><span>${IS_EN?'Estimated loss':'Perda estimada'}: <b>${c.loss}%</b> ${IS_EN?'of the winning chances':'da chance de vitória'}</span></div></article>`;
+  }).join('');
+  const criticalSection=`<section class="rp-sec" id="rp-pdf-mistakes"><h2 class="rp-h"><span class="rp-n">!</span>${IS_EN?'Critical positions':'Posições críticas'}</h2><p class="rp-sub">${IS_EN?'Examples from your analyzed games where a move changed the estimated winning chances.':'Exemplos das partidas analisadas em que um lance alterou a chance estimada de vitória.'}</p>${criticalCards?`<div class="rp-mistakes">${criticalCards}</div>`:`<p class="mut">${an.length?(IS_EN?'No critical-move examples are available for these analyzed games.':'Não há exemplos de lances críticos disponíveis para estas partidas analisadas.'):(IS_EN?'Analyze games with Stockfish to include critical positions.':'Analise partidas com o Stockfish para incluir posições críticas.')}</p>`}${criticalPositionErrors?`<p class="rp-ins">${IS_EN?`${criticalPositionErrors} position(s) could not be reconstructed from their saved game data.`:`Não foi possível reconstruir ${criticalPositionErrors} posição(ões) a partir dos dados salvos das partidas.`}</p>`:''}</section>`;
   const d1=fmtDate(gs[0].t),d2=fmtDate(gs[N-1].t);
-  RP_LAST={name:a.name,pl:PLN[a.pl],sp:SPN[sp],N,sc:pc(sc),gi,tier:IS_EN?tr(tier):tier,key,col:AR.c,an:AR.n,r1,dR,bw};
+  RP_LAST={name:a.name,pl:PLN[a.pl],sp:SPN[sp],N,sc:pc(sc),gi,tier:IS_EN?tr(tier):tier,key,col:AR.c,an:AR.n,r1,dR,bw,period:`${d1} – ${d2}`};
   return `<div class="rp">
   <div class="rp-tabs no-print" role="tablist" aria-label="Seções do relatório">${[['resumo','Resumo'],['desempenho','Desempenho'],['jogo','Seu jogo'],['ab','Aberturas'],['plano','Plano'],['all','Ver tudo']].map(([i,l],q)=>`<button type="button" role="tab" class="rp-tab${q===0?' on':''}" data-rt="${i}" aria-selected="${q===0}">${l}</button>`).join('')}</div>
   <div class="rp-pane" data-p="resumo"><div class="rp-cover" id="rp-resumo"><i class="wm p-w${key}"></i>
@@ -2524,7 +2553,7 @@ function repBuild(){
     <div class="rp-days">${plan.map((x,i)=>`<div class="rp-day"><div class="rp-dn">DIA ${i+1}<span>${x.m||''}</span></div><div><b>${x.ic} ${esc(x.t)}</b><p>${esc(x.d)}</p>${x.go?`<button class="btn alt sm no-print" data-go="${x.go}">${x.b}</button>`:''}</div></div>`).join('')}</div>
     <h3 class="rp-h3">Metas para as próximas ${N} partidas</h3>
     <div class="rp-goals">${goals.slice(0,4).map(([t,f,to])=>`<div><small>${t}</small><b>${f} <span>→</span> ${to}</b></div>`).join('')}</div></section>
-  </div><div class="rp-foot"><b>Como calculamos.</b> Resultado = pontuação; Relógio = 100 − 2,5 × % de partidas perdidas por tempo; Resiliência = pontuação logo após derrotas; Início de partida = 100 − 2,5 × % de derrotas em até 20 lances; Rivais fortes = pontuação contra adversários 50+ pontos acima × 1,7; Precisão = média do Stockfish (ou, sem análise, Regularidade = 100 − 15 × maior sequência de derrotas). Índice Gambito = média ponderada (Resultado 25%, demais 15%). Com ${N} partidas, padrões isolados são indícios, não certezas.<br>Gerado em ${fmtDT(Date.now())} · Dados: ${PLN[a.pl]} · Motor: Stockfish · Peças: Cburnett (GPLv2+).</div>
+  </div><div class="rp-pdf-only" hidden>${criticalSection}</div><div class="rp-foot"><b>Como calculamos.</b> Resultado = pontuação; Relógio = 100 − 2,5 × % de partidas perdidas por tempo; Resiliência = pontuação logo após derrotas; Início de partida = 100 − 2,5 × % de derrotas em até 20 lances; Rivais fortes = pontuação contra adversários 50+ pontos acima × 1,7; Precisão = média do Stockfish (ou, sem análise, Regularidade = 100 − 15 × maior sequência de derrotas). Índice Gambito = média ponderada (Resultado 25%, demais 15%). Com ${N} partidas, padrões isolados são indícios, não certezas.<br>Gerado em ${fmtDT(Date.now())} · Dados: ${PLN[a.pl]} · Motor: Stockfish · Peças: Cburnett (GPLv2+).</div>
   </div>`;
 }
 
@@ -2544,78 +2573,100 @@ function repDoc(){
   const css=[...document.querySelectorAll('style')].map(s=>s.textContent).join('\n');
   const fonts=[...document.querySelectorAll('link[rel=stylesheet]')].map(l=>'<link rel="stylesheet" href="'+l.href+'">').join('');
   const reportTitle=IS_EN?'Gambito Player Report':'Relatório Gambito';
-  const PR=`@page{size:A4;margin:12mm 13mm 14mm}
-    html,body{margin:0;background:#fff!important;color:#29241e;font:10pt/1.42 Arial,Helvetica,sans-serif}
+  const source=$('#rpt-body'),pick=id=>{const e=source.querySelector(id);return e?e.outerHTML:''};
+  const labels=IS_EN?['Player snapshot','Performance','Game profile','Openings & analysis','Training plan']:['Visão do jogador','Desempenho','Perfil de jogo','Aberturas e análise','Plano de treino'];
+  const meta=RP_LAST||{},period=meta.period||'',name=meta.name||'';
+  const page=(i,body)=>`<article class="rp-print-page"><header class="rp-page-head"><b>♞ GAMBITO</b><span>${esc(labels[i-1])}</span></header><div class="rp-page-body">${body}</div><footer class="rp-page-foot"><span>${esc(name)} · ${meta.N||0} ${IS_EN?'games':'partidas'} · ${esc(period)}</span><b>${String(i).padStart(2,'0')} / 05</b></footer></article>`;
+  const PR=`@page{size:A4;margin:0}
+    html,body{width:210mm;margin:0!important;padding:0!important;background:#fff!important;color:#29241e;font:9pt/1.35 Arial,Helvetica,sans-serif}
+    .rpdoc{width:210mm;max-width:none;margin:0;padding:0;background:#fff}
     .rpdoc .rp{width:auto;max-width:none;margin:0;padding:0;box-sizing:border-box}
-    .rpdoc .rp-pane,.rpdoc .rp-pane[hidden]{display:contents!important}
-    .rpdoc .rp-tabs,.rpdoc .no-print,#rp-share{display:none!important}
-    .rpdoc .rp-cover{border-radius:3mm;margin:0 0 4mm;padding:7mm 8mm;background:#30251d!important;min-height:0}
-    .rpdoc .rp-cover::before{display:none}
-    .rpdoc .rp-cover .wm{width:42mm;height:42mm;right:0;bottom:-5mm}
-    .rpdoc .rp-cover h1{font-size:27pt;margin:2mm 0 3mm}
-    .rpdoc .rp-kick{font-size:8pt}
-    .rpdoc .rp-chips{gap:2mm}
-    .rpdoc .rp-chips span{font-size:8pt;padding:1mm 3mm}
-    .rpdoc .rp-cv{grid-template-columns:35mm 1fr;gap:6mm;margin-top:4mm}
-    .rpdoc .rp-score svg{width:29mm;height:29mm}
-    .rpdoc .rp-score b{font-size:18pt}
-    .rpdoc .rp-head{display:grid;grid-template-columns:repeat(3,1fr);gap:2mm}
-    .rpdoc .rp-head li{font-size:9pt;padding:2mm 3mm}
-    .rpdoc .rp-sec{background:#fff;border:1px solid #ded8ce;border-radius:2mm;padding:4mm;margin:0 0 3mm;box-shadow:none}
+    .rp-print-page{width:210mm;height:297mm;display:flex;flex-direction:column;overflow:hidden;position:relative;padding:10mm 13mm 9mm;background:#FFFCF5;break-after:page;page-break-after:always;box-sizing:border-box}
+    .rp-print-page:last-child{break-after:auto;page-break-after:auto}
+    .rpdoc .rp-page-head{height:8mm;flex:none;display:flex;align-items:flex-start;justify-content:space-between;position:static;z-index:auto;background:transparent;padding:0;gap:0;border-bottom:1px solid #DCCBAE;margin-bottom:4mm;color:#3A2519;font-size:8pt;letter-spacing:.1em;text-transform:uppercase}
+    .rp-page-head b{font:700 9pt Figtree,Arial,sans-serif;color:#7A5233}
+    .rp-page-body{flex:1;min-height:0}
+    .rp-page-foot{height:7mm;flex:none;display:flex;justify-content:space-between;align-items:flex-end;border-top:1px solid #DCCBAE;margin-top:3mm;padding-top:2mm;color:#7B6551;font-size:7pt}
+    .rp-page-foot b{color:#7A5233;letter-spacing:.1em}
+    .rpdoc .rp-sec{display:block!important;background:#fff;border:1px solid #ded8ce;border-radius:3mm;padding:4mm;margin:0 0 3mm;box-shadow:none;break-inside:avoid}
     .rpdoc .rp-h{font-size:14pt;margin:0 0 1mm}
     .rpdoc .rp-n{width:7mm;height:7mm;border-radius:1.5mm;font-size:10pt}
     .rpdoc .rp-sub{font-size:8pt;margin:0 0 2mm}
-    .rpdoc .rp-rec-sec{background:#f8f5ef}
-    .rpdoc .rp-recs{display:grid;grid-template-columns:repeat(3,1fr);gap:2mm}
-    .rpdoc .rp-rec{display:grid;grid-template-columns:8mm 1fr;gap:2mm;padding:2mm;background:#fff;border:1px solid #e6dfd3;border-radius:2mm;break-inside:avoid}
-    .rpdoc .rp-rec-n{font-size:9pt}
-    .rpdoc .rp-rec b{font-size:9pt}
-    .rpdoc .rp-rec p{font-size:8pt;margin:1mm 0 0}
+    .rpdoc .rp-cover{border-radius:4mm;margin:0 0 3mm;padding:6mm 7mm;background:#30251d!important;min-height:0}
+    .rpdoc .rp-cover::before{opacity:.55}
+    .rpdoc .rp-cover .wm{width:38mm;height:38mm;right:0;bottom:-4mm}
+    .rpdoc .rp-cover h1{font-size:25pt;margin:2mm 0 3mm}
+    .rpdoc .rp-kick{font-size:7pt}
+    .rpdoc .rp-chips{gap:2mm}
+    .rpdoc .rp-chips span{font-size:7pt;padding:1mm 3mm}
+    .rpdoc .rp-cv{grid-template-columns:34mm 1fr;gap:5mm;margin-top:4mm}
+    .rpdoc .rp-score svg{width:28mm;height:28mm}
+    .rpdoc .rp-score b{font-size:17pt}
+    .rpdoc .rp-head{display:grid;grid-template-columns:repeat(3,1fr);gap:2mm}
+    .rpdoc .rp-head li{font-size:8pt;padding:2mm 3mm}
     .rpdoc .rp-arch{padding:3mm;border-radius:2mm}
     .rpdoc .rp-pc{width:18mm;height:18mm;border-radius:3mm}
     .rpdoc .rp-pc i{width:14mm;height:14mm}
-    .rpdoc .rp-arch h3{font-size:17pt}
+    .rpdoc .rp-arch h3{font-size:16pt}
     .rpdoc .rp-arch p,.rpdoc .rp-trait{font-size:8pt}
     .rpdoc .rp-traits{grid-template-columns:repeat(3,1fr);gap:2mm;margin-top:2mm}
     .rpdoc .rp-trait{padding:2mm}
     .rpdoc .rp-k{grid-template-columns:repeat(6,1fr);gap:2mm}
     .rpdoc .rp-k div,.rpdoc .rp-qk{padding:2mm;font-size:8pt}
-    .rpdoc .rp-k b,.rpdoc .rp-qk b{font-size:15pt}
-    .rpdoc .rp-form{grid-template-columns:repeat(15,1fr);gap:1mm;margin:2mm 0}
-    .rpdoc .rp-t{height:7mm}
-    .rpdoc .rp-sk{grid-template-columns:70mm 1fr;gap:5mm}
-    .rpdoc .rp-radar{max-width:70mm}
-    .rpdoc .rp-ax{margin-bottom:1.5mm}
-    .rpdoc .rp-axh,.rpdoc .rp-ax small{font-size:8pt}
-    .rpdoc .rp-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:2.5mm}
-    .rpdoc .rp-card{padding:3mm;border-radius:2mm}
-    .rpdoc .rp-card h4{font-size:9pt}
+    .rpdoc .rp-k b,.rpdoc .rp-qk b{font-size:14pt}
+    .rpdoc .rp-form{grid-template-columns:repeat(20,1fr);gap:1mm;margin:2mm 0}
+    .rpdoc .rp-t{height:6mm}
+    .rpdoc .rp-sk{grid-template-columns:66mm 1fr;gap:4mm}
+    .rpdoc .rp-radar{max-width:66mm}
+    .rpdoc .rp-ax{margin-bottom:1.2mm}
+    .rpdoc .rp-axh,.rpdoc .rp-ax small{font-size:7.5pt}
+    .rpdoc .rp-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:2mm}
+    .rpdoc .rp-card{padding:2.5mm;border-radius:2mm}
+    .rpdoc .rp-card h4{font-size:8.5pt}
     .rpdoc .rp-card.wide{grid-column:1/-1}
-    .rpdoc .rp-colr,.rpdoc .rp-leg,.rpdoc .rp-ins{font-size:8pt}
+    .rpdoc .rp-colr,.rpdoc .rp-leg,.rpdoc .rp-ins{font-size:7.5pt}
+    .rpdoc .rp-colr span{width:28mm}
     .rpdoc .rp-2{gap:4mm}
-    .rpdoc .rp-bars{height:25mm}
-    .rpdoc .rp-bc small{font-size:7pt}
-    .rpdoc .rp-op{grid-template-columns:25mm 1fr;gap:3mm;padding:2.5mm}
+    .rpdoc .rp-bars{height:22mm}
+    .rpdoc .rp-bc small{font-size:6.5pt}
+    .rpdoc .rp-op{grid-template-columns:24mm 1fr;gap:2.5mm;padding:2mm}
     .rpdoc .rp-tag{font-size:7pt}
     .rpdoc .rp-q{grid-template-columns:repeat(4,1fr);gap:2mm}
-    .rpdoc .rp-ph{font-size:8pt}
+    .rpdoc .rp-ph{font-size:7.5pt}
     .rpdoc .rp-2c{grid-template-columns:1fr 1fr;gap:3mm}
     .rpdoc .rp-box{padding:3mm}
-    .rpdoc .rp-box li{font-size:8pt;margin-bottom:1mm}
-    .rpdoc .rp-days{grid-template-columns:1fr 1fr;gap:2mm}
-    .rpdoc .rp-day{grid-template-columns:15mm 1fr;gap:2mm;padding:2mm;border-radius:2mm}
-    .rpdoc .rp-day p{font-size:8pt;margin:1mm 0}
-    .rpdoc .rp-dn{font-size:7pt;padding:1mm}
+    .rpdoc .rp-box li{font-size:7.5pt;margin-bottom:1mm}
+    .rpdoc .rp-rec-sec{background:#f8f5ef}
+    .rpdoc .rp-recs{display:grid;grid-template-columns:repeat(3,1fr);gap:2mm}
+    .rpdoc .rp-rec{display:grid;grid-template-columns:7mm 1fr;gap:2mm;padding:2mm;background:#fff;border:1px solid #e6dfd3;border-radius:2mm;break-inside:avoid}
+    .rpdoc .rp-rec-n{font-size:8pt}
+    .rpdoc .rp-rec b{font-size:8pt}
+    .rpdoc .rp-rec p{font-size:7pt;margin:1mm 0 0}
+    .rpdoc .rp-days{display:grid;grid-template-columns:1fr 1fr;gap:1.5mm}
+    .rpdoc .rp-day{grid-template-columns:13mm 1fr;gap:2mm;padding:1.5mm 2mm;border-radius:2mm}
+    .rpdoc .rp-day p{font-size:7pt;margin:1mm 0}
+    .rpdoc .rp-dn{font-size:6.5pt;padding:1mm}
     .rpdoc .rp-goals{grid-template-columns:repeat(4,1fr);gap:2mm}
     .rpdoc .rp-goals div{padding:2mm}
-    .rpdoc .rp-goals small{font-size:7pt}
-    .rpdoc .rp-goals b{font-size:11pt}
-    .rpdoc .rp-foot{font-size:7pt;line-height:1.35;margin:3mm 0 0}
-    .rpdoc #rp-share{display:none!important}
+    .rpdoc .rp-goals small{font-size:6.5pt}
+    .rpdoc .rp-goals b{font-size:10pt}
+    .rpdoc .rp-dl{grid-template-columns:repeat(8,1fr);gap:1.5mm}
+    .rpdoc .rp-dl div{padding:1.5mm}
+    .rpdoc .rp-dl small{font-size:6.5pt}
+    .rpdoc .rp-dl b{font-size:12pt}
+    .rpdoc .rp-foot{font-size:6.5pt;line-height:1.3;margin:2mm 0 0}
+    .rpdoc .rp-mistakes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2mm}
+    .rpdoc .rp-mistake{display:grid;grid-template-columns:30mm 1fr;gap:3mm;align-items:center;padding:2mm;border:1px solid #e6dfd3;border-radius:2mm;background:#FFFCF5;break-inside:avoid}
+    .rpdoc .rp-mistake .rp-mb{width:29mm}
+    .rpdoc .rp-mistake small{display:block;color:#7A5233;font-size:6pt;letter-spacing:.05em}
+    .rpdoc .rp-mistake>div:last-child>b{display:block;font:400 12pt 'Young Serif',Georgia,serif;margin:1mm 0}
+    .rpdoc .rp-mistake p,.rpdoc .rp-mistake span{font-size:7pt;margin:0 0 1mm}
+    .rpdoc .rp-mistake span{color:#7B6551}
+    .rpdoc .no-print,#rp-share,.rpdoc .rp-tabs{display:none!important}
     .rpdoc .rp-cover,.rpdoc .rp-rec,.rpdoc .rp-sec,.rpdoc .rp-day,.rpdoc .rp-op,.rpdoc .rp-card,.rpdoc .rp-trait,.rpdoc .rp-box,.rpdoc .rp-qk{break-inside:avoid}
-    .rpdoc #rp-resumo{break-after:avoid}
     *{-webkit-print-color-adjust:exact;print-color-adjust:exact}`;
-  return '<!doctype html><html lang="'+(IS_EN?'en':'pt-BR')+'"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+esc(reportTitle+' · '+(RP_LAST&&RP_LAST.name||''))+'</title>'+fonts+'<style>'+css+'</style><style>'+PR+'</style></head><body class="rpdoc">'+$('#rpt-body').innerHTML+'</body></html>';
+  const body=`<main class="rp"><article class="rp-print-page"><header class="rp-page-head"><b>♞ GAMBITO</b><span>${esc(labels[0])}</span></header><div class="rp-page-body">${pick('#rp-resumo')} ${pick('#rp-estilo')}</div><footer class="rp-page-foot"><span>${esc(name)} · ${meta.N||0} ${IS_EN?'games':'partidas'} · ${esc(period)}</span><b>01 / 05</b></footer></article>${page(2,`${pick('#rp-forma')} ${pick('#rp-skills')} ${pick('#rp-evol')}`)}${page(3,pick('#rp-jogo'))}${page(4,`${pick('#rp-ab')} ${pick('#rp-pdf-mistakes')}`)}${page(5,`${pick('#rp-rec')} ${pick('#rp-sw')} ${pick('#rp-plano')} ${pick('.rp-foot')}`)}</main>`;
+  return '<!doctype html><html lang="'+(IS_EN?'en':'pt-BR')+'"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+esc(reportTitle+' · '+name)+'</title>'+fonts+'<style>'+css+'</style><style>'+PR+'</style></head><body class="rpdoc">'+body+'</body></html>';
 }
 function repOpenBlob(doc){const u=URL.createObjectURL(new Blob([doc],{type:'text/html'}));window.open(u,'_blank');setTimeout(()=>URL.revokeObjectURL(u),60000)}
 function repPrint(){
