@@ -3159,4 +3159,33 @@ if(IS_EN){
   }
 })();
 show(routeFromHash(),false);
-if('serviceWorker' in navigator&&/^https?:$/.test(location.protocol))addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(error=>console.error('Gambito service worker registration failed.',error)));
+function showSWUpdatePrompt(){
+  if(document.querySelector('.sw-update'))return;
+  const prompt=document.createElement('aside');
+  prompt.className='sw-update';
+  prompt.setAttribute('role','status');
+  prompt.setAttribute('aria-live','polite');
+  const message=document.createElement('span');
+  message.textContent=IS_EN?'A new version of Gambito is ready.':'Uma nova versão do Gambito está pronta.';
+  const update=document.createElement('button');
+  update.type='button';
+  update.className='btn sm gold';
+  update.textContent=IS_EN?'Update now':'Atualizar agora';
+  update.addEventListener('click',()=>location.reload());
+  const dismiss=document.createElement('button');
+  dismiss.type='button';
+  dismiss.className='btn sm alt';
+  dismiss.textContent=IS_EN?'Later':'Depois';
+  dismiss.addEventListener('click',()=>prompt.remove());
+  prompt.append(message,update,dismiss);
+  document.body.appendChild(prompt);
+}
+if('serviceWorker' in navigator&&/^https?:$/.test(location.protocol)){
+  const hadController=Boolean(navigator.serviceWorker.controller);
+  if(hadController)navigator.serviceWorker.addEventListener('controllerchange',showSWUpdatePrompt);
+  addEventListener('load',()=>{
+    navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'})
+      .then(registration=>registration.update())
+      .catch(error=>console.error('Gambito service worker update check failed.',error));
+  });
+}

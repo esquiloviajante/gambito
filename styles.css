@@ -38,6 +38,12 @@ textarea{width:100%;min-height:90px;resize:vertical}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 .mut{color:var(--mut);font-size:14px}
 .say{min-height:24px;font-weight:600}.say.ok{color:var(--ok)}.say.bad{color:var(--bad)}
+.sw-update{position:fixed;left:50%;bottom:18px;z-index:110;transform:translateX(-50%);display:flex;align-items:center;gap:10px;max-width:min(640px,calc(100vw - 28px));padding:12px 14px;background:var(--brown);color:var(--cream);border:1px solid var(--gold);border-radius:12px;box-shadow:0 12px 32px rgba(42,27,18,.3)}
+.sw-update span{flex:1;min-width:120px;font-weight:600}
+.sw-update .btn{white-space:nowrap}
+.sw-update .btn.alt{color:var(--cream);border-color:#D5C2A2}
+.sw-update .btn.alt:hover:not(:disabled){background:var(--br3)}
+@media(max-width:900px){.sw-update{left:12px;right:12px;bottom:calc(124px + env(safe-area-inset-bottom,0px));transform:none;max-width:none;flex-wrap:wrap;gap:8px}.sw-update span{flex-basis:100%}.sw-update .btn{flex:1}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 
 /* tabuleiro: grade fixa 8x8, nunca se deforma */
