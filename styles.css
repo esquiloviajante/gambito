@@ -543,14 +543,33 @@ nav [data-t] .ic{display:none}
 .zpack-progress span{color:var(--mut);font-size:12px}
 .zpack-actions{display:flex;gap:8px;flex-wrap:wrap}
 .zpack-best{margin:10px 0 0;color:var(--mut);font-size:13px}
-.parrot-mark{display:inline-grid;place-items:center;width:42px;height:42px;border-radius:50%;background:var(--gold);color:var(--brown);box-shadow:0 0 0 5px rgba(224,164,58,.18)}
-.parrot-mark svg{width:28px;height:28px}
+.parrot-mark{display:inline-grid;place-items:center;width:42px;height:42px;border-radius:50%;background:var(--gold);box-shadow:0 0 0 5px rgba(224,164,58,.18)}
+.parrot-mark img{width:34px;height:34px;object-fit:contain}
 .zpack-dock{position:fixed;left:18px;bottom:18px;z-index:75;display:flex;align-items:center;gap:10px;width:min(330px,calc(100vw - 36px));padding:10px 12px;border:1.5px solid var(--gold);border-radius:16px;background:var(--brown);color:var(--cream);box-shadow:0 14px 34px rgba(42,27,18,.32)}
 .zpack-dock>div{flex:1;min-width:0}.zpack-dock b,.zpack-dock span{display:block}.zpack-dock span{font-size:12px;color:#D5C2A2}.zpack-dock .btn{padding:8px 12px;white-space:nowrap}
 .zpack-history{display:grid;gap:6px;margin-top:10px}
 .zpack-history .pf-crit{margin:0}
 @media(max-width:700px){.zpack-form{grid-template-columns:1fr 1fr}.zpack-form .btn{grid-column:1/-1}.zpack-progress{grid-template-columns:1fr 1fr}}
 @media(max-width:900px){.zpack-dock{left:12px;bottom:calc(78px + env(safe-area-inset-bottom,0px));width:min(270px,calc(100vw - 150px))}.zpack-dock span{display:none}}
+.parrot-page{min-height:calc(100vh - 70px);background:linear-gradient(145deg,#F4C542,#F8D768 48%,#FFF1B8);padding:24px 22px 80px}
+.parrot-page-head{max-width:1160px;margin:0 auto 18px;display:flex;align-items:center;justify-content:space-between;gap:14px}
+.parrot-brand{display:flex;align-items:center;gap:14px}.parrot-brand img{width:74px;height:74px;object-fit:contain;filter:drop-shadow(0 8px 14px rgba(42,27,18,.18))}
+.parrot-brand span{font-size:12px;font-weight:800;letter-spacing:.16em;text-transform:uppercase;color:#72501B}.parrot-brand h1{font-size:clamp(30px,5vw,48px);color:var(--brown)}
+.parrot-close{background:#FFF5CE;color:var(--brown);border-color:#72501B}
+.parrot-runner{max-width:1160px;margin:0 auto 18px;padding:13px 16px;border:1.5px solid rgba(114,80,27,.42);border-radius:16px;background:rgba(255,252,245,.72);box-shadow:0 12px 26px -24px #3A2519}
+.parrot-runner-copy{display:flex;justify-content:space-between;gap:10px;align-items:center;margin-bottom:8px}.parrot-runner-copy b{font-size:15px}.parrot-runner-copy span{font-weight:800;color:#72501B}
+.parrot-progress{height:8px;border-radius:99px;background:rgba(114,80,27,.16);overflow:hidden}.parrot-progress i{display:block;height:100%;width:0;background:var(--brown);transition:width .25s ease}
+#parrot-work{max-width:1160px;margin:0 auto}.parrot-page .an{grid-template-columns:minmax(0,640px) minmax(320px,1fr)}
+.parrot-page .pz{background:#FFF8DA;border-color:#D3A72A}.parrot-page .pz-head h2{color:#72501B}
+.parrot-result{max-width:760px;margin:0 auto 18px;padding:18px;border:1.5px solid #72501B;border-radius:18px;background:#FFF8DA;display:grid;grid-template-columns:auto 1fr auto auto;gap:12px;align-items:center;box-shadow:0 16px 34px -26px #3A2519}
+.parrot-result img{width:62px;height:62px;object-fit:contain}.parrot-result b,.parrot-result span{display:block}.parrot-result span{color:#72501B;font-size:13px}
+@media(max-width:900px){
+ .parrot-page{padding:16px 12px calc(96px + env(safe-area-inset-bottom,0px));min-height:calc(100vh - 62px)}
+ .parrot-page-head{position:sticky;top:62px;z-index:35;margin-bottom:12px;padding:10px;border-radius:16px;background:rgba(255,248,218,.94);backdrop-filter:blur(12px);box-shadow:0 8px 24px rgba(42,27,18,.12)}
+ .parrot-brand img{width:52px;height:52px}.parrot-brand h1{font-size:28px}.parrot-brand span{display:none}
+ .parrot-close{padding:8px 10px;font-size:13px}.parrot-runner{position:sticky;top:143px;z-index:34;margin-bottom:12px}
+ .parrot-page .an{grid-template-columns:1fr}.parrot-result{grid-template-columns:auto 1fr;align-items:center}.parrot-result .btn{grid-column:1/-1}
+}
 .zcal-h{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
 .zcal-nav{display:flex;align-items:center;gap:10px}
 .zcal-k{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:12px 0}

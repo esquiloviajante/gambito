@@ -172,13 +172,24 @@ function Board(el,onMove){
   el.addEventListener('pointercancel',e=>end(e,true));
   return b;
 }
-const ROUTES=new Set(['inicio','perfil','seguindo','analise','problemas','aberturas','privacidade','termos']);
+const ROUTES=new Set(['inicio','perfil','seguindo','analise','problemas','aberturas','parrot','privacidade','termos']);
 function routeFromHash(){
   const route=location.hash.startsWith('#/')?location.hash.slice(2):'';
   return ROUTES.has(route)?route:'inicio';
 }
+function parrotMount(){
+  const work=$('#puzzle-work'),host=$('#parrot-work');
+  if(work&&host&&work.parentElement!==host)host.append(work);
+}
+function parrotUnmount(){
+  const work=$('#puzzle-work'),home=$('#puzzle-work-home');
+  if(work&&home&&work.parentElement!==home)home.append(work);
+}
 function show(t,updateRoute=true){
   if(!ROUTES.has(t))return;
+  const wasParrot=$('#parrot')?.classList.contains('on');
+  if(t==='parrot')parrotMount();
+  else if(wasParrot)parrotUnmount();
   if(updateRoute&&location.hash!==`#/${t}`)history.pushState({route:t},'','#/'+t);
   document.querySelectorAll('section').forEach(s=>s.classList.toggle('on',s.id===t));
   document.querySelectorAll('nav [data-t]').forEach(b=>{const on=b.dataset.t===t;b.classList.toggle('on',on);if(on)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')});
@@ -187,6 +198,7 @@ function show(t,updateRoute=true){
   if(t==='inicio')renderOnb();
   if(t==='aberturas')oOpen();
   if(t==='seguindo'){renderF();if(F.cur&&!F.cache[F.cur])loadF(F.cur)}
+  if(t==='parrot'&&Z.mode==='new'&&Z.wp&&!Z.wp.completedAt){Z.mode='packtrain';nextZ()}
 }
 document.querySelectorAll('nav [data-t], [data-route]').forEach(link=>link.addEventListener('click',event=>{
   if(event.button!==0||event.metaKey||event.ctrlKey||event.shiftKey||event.altKey)return;
@@ -1786,7 +1798,7 @@ async function loadPuzzleCatalog(){
 function focusPuzzleBoard(){
   if(!PREFERENCES.focus)return;
   const board=$('#pb');
-  if(!board||!$('#problemas').classList.contains('on'))return;
+  if(!board||(!$('#problemas').classList.contains('on')&&!$('#parrot').classList.contains('on')))return;
   const square=board.querySelector('.sq[tabindex="0"]');
   if(square)square.focus({preventScroll:true});
   const rect=board.getBoundingClientRect(),header=document.querySelector('header'),nav=document.querySelector('nav');
@@ -2286,6 +2298,7 @@ const TR={"Início":"Home","Perfil":"Profile","Seguindo":"Following","Análise":
 "Sem problemas com rating registrado.":"No puzzles with a recorded rating.",
 "Treinar problemas":"Train puzzles",
 "Método Parrot":"Parrot method","Aprenda por repetição. Repita o mesmo pacote e reduza seu tempo.":"Learn by repetition. Repeat the same pack and reduce your time.",
+"Sair do treino":"Exit training","Pacote Parrot":"Parrot pack","Pacote concluído!":"Pack complete!","Voltar aos puzzles":"Back to puzzles","Progresso do pacote Parrot":"Parrot pack progress",
 "Escolher opções do pacote":"Choose pack options","Criar um pacote novo":"Create a new pack","Duração":"Length","25 · curto":"25 · short","50 · médio":"50 · medium","100 · longo":"100 · long",
 "Preparando pacote do dia…":"Preparing daily pack…","Pacote do dia pronto.":"Daily pack ready.","Iniciando análise…":"Starting analysis…",
 "Pacote ativo":"Active pack","Novo pacote":"New pack","Pacote Parrot":"Parrot pack","Criar pacote":"Create pack","Começar pacote":"Start pack","Continuar pacote":"Continue pack","Repetir pacote":"Repeat pack",
@@ -2846,19 +2859,19 @@ function trainingPackStart(){
   const A=Z.wp;if(!A)return;
   if(A.completedAt){trainingPackRepeat();return}
   appFeedback(IS_EN?'Parrot pack started.':'Pacote Parrot iniciado.','ok');
-  Z.mode='packtrain';zView('train');nextZ();
+  Z.mode='packtrain';show('parrot');nextZ();
 }
 function trainingPackRepeat(){
   const A=Z.wp;if(!A)return;
   A.attempt=(Number(A.attempt)||1)+1;A.results={};A.startedAt=Date.now();A.completedAt=null;
   trainingPackSave();renderTrainingPack();
   appFeedback(IS_EN?'New repetition started.':'Nova repetição iniciada.','ok');
-  Z.mode='packtrain';zView('train');nextZ();
+  Z.mode='packtrain';show('parrot');nextZ();
 }
 function trainingPackNote(pz,ok,ms){
   const A=Z.wp;if(!A||!pz||!A.ids.includes(pz.id)||A.results[pz.id])return;
   A.results[pz.id]={ok:Boolean(ok),ms:Math.max(0,Number(ms)||0)};
-  trainingPackSave();renderTrainingPack();
+  trainingPackSave();renderTrainingPack();parrotPageUpdate();
 }
 function trainingPackComplete(){
   const A=Z.wp;if(!A||A.completedAt)return;
@@ -2872,6 +2885,7 @@ function trainingPackComplete(){
     return;
   }
   appFeedback(IS_EN?`Pack complete: ${entry.score}% in ${fmtMs(entry.timeMs)}.`:`Pacote concluído: ${entry.score}% em ${fmtMs(entry.timeMs)}.`,'ok');
+  parrotPageUpdate();
 }
 async function trainingPackNext(){
   await Z.ready;
@@ -2896,7 +2910,27 @@ async function trainingPackNext(){
   const p=Z.db.get(next);
   if(!p){trainingPackNote({id:next},false,0);return trainingPackNext()}
   setPuzzle({...p,t:(IS_EN?'Parrot training':'Treino Parrot')+' · '+(A.ids.indexOf(next)+1)+'/'+A.ids.length},true);
-  renderTrainingPack();
+  renderTrainingPack();parrotPageUpdate();
+}
+function parrotPageUpdate(){
+  const A=Z.wp,work=$('#parrot-work'),result=$('#parrot-result'),status=$('#parrot-status'),counter=$('#parrot-counter'),fill=$('#parrot-fill'),copy=$('#parrot-result-copy'),progress=$('.parrot-progress');
+  if(!A||!status||!counter||!fill)return;
+  const done=Object.keys(A.results).length,n=A.ids.length,correct=Object.values(A.results).filter(x=>x.ok).length,time=Object.values(A.results).reduce((s,x)=>s+x.ms,0),pct=n?Math.round(done/n*100):0;
+  status.textContent=A.completedAt?(IS_EN?'Pack complete':'Pacote concluído'):(IS_EN?`Parrot pack · attempt ${A.attempt}`:`Pacote Parrot · tentativa ${A.attempt}`);
+  counter.textContent=`${done}/${n}`;
+  fill.style.width=pct+'%';
+  if(progress){progress.setAttribute('aria-valuenow',pct);progress.setAttribute('aria-valuetext',`${pct}%`)}
+  if(work)work.hidden=Boolean(A.completedAt);
+  if(result){
+    result.hidden=!A.completedAt;
+    if(A.completedAt&&copy)copy.textContent=`${correct}/${n} ${IS_EN?'correct':'acertos'} · ${Math.round(n?correct/n*100:0)}% · ${fmtMs(time)}`;
+  }
+}
+function parrotExit(){
+  Z.mode='new';
+  show('problemas');
+  zView('train');
+  renderCats();
 }
 function trainingPackBest(pid){
   const rows=Z.wpHist.filter(x=>x.pid===pid);
@@ -2905,7 +2939,6 @@ function trainingPackBest(pid){
 }
 function renderTrainingPack(){
   const el=$('#zpack');if(!el)return;
-  const dock=$('#zpack-dock');
   const A=Z.wp,done=A?Object.keys(A.results).length:0,n=A?.ids.length||0,correct=A?Object.values(A.results).filter(x=>x.ok).length:0;
   const time=A?Object.values(A.results).reduce((s,x)=>s+x.ms,0):0,best=A?trainingPackBest(A.id):null;
   const active=A?`<div class="zpack-progress">
@@ -2916,7 +2949,7 @@ function renderTrainingPack(){
     </div>
     <p class="zpack-best">${esc(wpLevelName(A.config.level))} · ${esc(wpThemeName(A.config.theme))} · ${IS_EN?'attempt':'tentativa'} ${A.attempt}${best?` · ${IS_EN?'best':'melhor'}: ${best.score}% ${IS_EN?'in':'em'} ${fmtMs(best.timeMs)}`:''}</p>
     <div class="zpack-actions">${A.completedAt?`<button class="btn" onclick="trainingPackRepeat()">${IS_EN?'Repeat pack':'Repetir pacote'}</button>`:`<button class="btn" onclick="trainingPackStart()">${done?(IS_EN?'Continue pack':'Continuar pacote'):(IS_EN?'Start pack':'Começar pacote')}</button>`}</div>`:'';
-  const parrotIcon=`<span class="parrot-mark" aria-hidden="true"><svg viewBox="0 0 64 64"><path d="M20 28c0-13 8-22 20-22 9 0 16 7 16 16 0 8-5 14-13 17l-5 11H25l4-13c-6-2-9-5-9-9Z" fill="currentColor"/><path d="M40 14c7 0 12 4 14 10l-12 5Z" fill="#F3E9D6"/><circle cx="45" cy="20" r="2.5" fill="#3A2519"/><path d="M20 31c-8 4-11 10-10 18 6-3 11-7 15-12Z" fill="#F3E9D6"/><path d="M34 49c-5 7-11 9-18 7 5-6 10-9 17-10Z" fill="#3A2519"/></svg></span>`;
+  const parrotIcon=`<span class="parrot-mark" aria-hidden="true"><img src="./icons/parrot.svg" alt=""></span>`;
   el.innerHTML=`<div class="zpack"><div class="zpack-h"><div class="zpack-title">${parrotIcon}<div><h2>${IS_EN?'Parrot method':'Método Parrot'}</h2><p>${IS_EN?'Learn by repetition. Repeat the same pack and reduce your time.':'Aprenda por repetição. Repita o mesmo pacote e reduza seu tempo.'}</p></div></div><span class="tag">${A?(IS_EN?'Active pack':'Pacote ativo'):(IS_EN?'New pack':'Novo pacote')}</span></div>
     ${active}
     <details${A?'':' open'}><summary>${A?'Criar um pacote novo':'Escolher opções do pacote'}</summary>
@@ -2927,11 +2960,7 @@ function renderTrainingPack(){
         <button class="btn" id="wp-create" onclick="trainingPackCreate()">${IS_EN?'Create pack':'Criar pacote'}</button>
       </div>
     </details>${Z.wpErr?`<p class="say bad" style="margin:10px 0 0">${esc(Z.wpErr)}</p>`:''}</div>`;
-  if(dock){
-    if(A&&!A.completedAt){
-      dock.hidden=false;dock.innerHTML=`<div><b>${IS_EN?'Parrot pack':'Pacote Parrot'} · ${done}/${n}</b><span>${IS_EN?'Correct':'Acertos'}: ${correct} · ${IS_EN?'Time':'Tempo'}: ${fmtMs(time)}</span></div><button class="btn sm" onclick="trainingPackStart()">${done?(IS_EN?'Continue':'Continuar'):(IS_EN?'Start':'Começar')}</button>`;
-    }else dock.hidden=true;
-  }
+  parrotPageUpdate();
 }
 function trainingStatsHtml(){
   if(!Z.wpHist.length)return '';

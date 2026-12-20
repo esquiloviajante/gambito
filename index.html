@@ -259,9 +259,9 @@
   <div id="zv-train" class="stack">
   <div id="zdaily"></div>
   <div id="zpack"></div>
-  <div id="zpack-dock" class="zpack-dock" hidden></div>
   <div id="zbar"></div>
-  <div class="an">
+  <div id="puzzle-work-home">
+  <div class="an" id="puzzle-work">
     <div class="bg" style="grid-template-columns:minmax(0,1fr);grid-template-rows:auto">
       <div class="board" id="pb" style="grid-column:1;grid-row:1"></div>
       <div class="win" id="pwin" hidden aria-hidden="true"></div>
@@ -278,11 +278,36 @@
       <div class="stat pz-stat"><div><b id="cnt">0</b><span class="mut">resolvidos</span></div><div><b id="stk">0</b><span class="mut">em sequência</span></div></div>
       <details class="zadv" id="zadv"></details>
     </div>
+    </div>
   </div>
   </div>
   <div id="zv-cats" class="stack" hidden></div>
   <div id="zv-stats" class="stack" hidden></div>
   </div>
+</section>
+
+<section id="parrot" class="parrot-page">
+  <div class="parrot-page-head">
+    <div class="parrot-brand">
+      <img src="./icons/parrot.svg" alt="" aria-hidden="true">
+      <div><span>Gambito</span><h1>Método Parrot</h1></div>
+    </div>
+    <button class="btn alt parrot-close" onclick="parrotExit()">Sair do treino</button>
+  </div>
+  <div class="parrot-runner">
+    <div class="parrot-runner-copy">
+      <b id="parrot-status">Pacote Parrot</b>
+      <span id="parrot-counter">0/0</span>
+    </div>
+    <div class="parrot-progress" role="progressbar" aria-label="Progresso do pacote Parrot" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i id="parrot-fill"></i></div>
+  </div>
+  <div id="parrot-result" class="parrot-result" hidden>
+    <img src="./icons/parrot.svg" alt="" aria-hidden="true">
+    <div><b>Pacote concluído!</b><span id="parrot-result-copy"></span></div>
+    <button class="btn" onclick="trainingPackRepeat()">Repetir pacote</button>
+    <button class="btn alt" onclick="parrotExit()">Voltar aos puzzles</button>
+  </div>
+  <div id="parrot-work"></div>
 </section>
 
 </main>
