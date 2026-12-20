@@ -23,6 +23,11 @@
 <script src="./cloud.js" defer></script>
 </head>
 <body>
+<div id="app-feedback" class="app-feedback" hidden role="status" aria-live="polite" aria-busy="false">
+  <span id="app-feedback-icon" aria-hidden="true">✓</span>
+  <div><b id="app-feedback-title"></b><span id="app-feedback-detail"></span></div>
+  <div class="app-feedback-progress" id="app-feedback-progress" hidden><i id="app-feedback-fill"></i></div>
+</div>
 <header>
   <div class="logo">♞ Gambito</div>
   <nav aria-label="Navegação principal">
@@ -132,6 +137,19 @@
       <p class="say mut" id="cloud-message" style="margin:10px 0 0" role="status" aria-live="polite"></p>
     </div>
 
+    <div class="card settings-card">
+      <div class="settings-head">
+        <div><h2>Preferências pessoais</h2><p class="mut">Ajuste o app ao seu jeito. Essas opções ficam no seu perfil deste navegador.</p></div>
+        <span class="settings-lock" aria-hidden="true">✦</span>
+      </div>
+      <div class="settings-grid">
+        <label><span>Idioma</span><select id="pref-lang" onchange="setPreferenceLang(this.value)"><option value="pt">Português</option><option value="en">English</option></select></label>
+        <label><span>Feedback em destaque</span><select id="pref-feedback" onchange="setPreference('feedback',this.value==='1')"><option value="1">Mostrar progresso e confirmações</option><option value="0">Somente na área atual</option></select></label>
+        <label><span>Foco do tabuleiro</span><select id="pref-focus" onchange="setPreference('focus',this.value==='1')"><option value="1">Focar automaticamente</option><option value="0">Manter onde estou</option></select></label>
+      </div>
+      <p class="settings-private"><b>Dados pessoais e análise privada</b><br>Suas partidas e análises ficam neste dispositivo. A nuvem só recebe dados quando você inicia uma sincronização.</p>
+    </div>
+
     <div class="card pf-sync" id="pf-sync" hidden role="status" aria-live="polite">
       <div class="row" style="justify-content:space-between"><b id="pf-st">Sincronizando…</b><button class="btn alt sm" onclick="P.cancel=true">Parar</button></div>
       <div class="pf-prog"><i id="pf-fill"></i></div>
@@ -160,6 +178,10 @@
 </section>
 
 <section id="analise">
+  <div class="analysis-private" role="note">
+    <span aria-hidden="true">◆</span>
+    <div><b>Análise exclusiva neste dispositivo</b><p>O Stockfish roda no seu navegador. Seus resultados ficam privados até você escolher sincronizar.</p></div>
+  </div>
   <details class="card apick" id="apick" open><summary>Escolher partida para analisar <span class="mut" id="apk-n"></span></summary>
     <div class="apk-top"><input id="apk-q" type="search" placeholder="Buscar adversário ou abertura" aria-label="Buscar adversário ou abertura" oninput="P.pk.q=this.value;renderPick()"><span id="apk-acc"></span></div>
     <div id="apk-f"></div>
@@ -237,6 +259,7 @@
   <div id="zv-train" class="stack">
   <div id="zdaily"></div>
   <div id="zpack"></div>
+  <div id="zpack-dock" class="zpack-dock" hidden></div>
   <div id="zbar"></div>
   <div class="an">
     <div class="bg" style="grid-template-columns:minmax(0,1fr);grid-template-rows:auto">

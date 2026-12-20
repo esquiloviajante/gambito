@@ -1,10 +1,39 @@
 const LANG=(()=>{try{return localStorage.getItem('gb.lang')}catch(e){return null}})();
 const IS_EN=LANG==='en',LOC=IS_EN?'en-US':'pt-BR';
+const PREFERENCES={feedback:true,focus:true};
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const uci=m=>m.from+m.to+(m.promotion||'');
 const mv=(g,u)=>g.move({from:u.slice(0,2),to:u.slice(2,4),promotion:u[4]});
 const VAL={p:1,n:3,b:3,r:5,q:9,k:0};
+let feedbackTimer=null;
+function appFeedback(message,type='ok',progress=null){
+  const el=$('#app-feedback');if(!el||!PREFERENCES.feedback)return;
+  clearTimeout(feedbackTimer);
+  const icon=$('#app-feedback-icon'),title=$('#app-feedback-title'),detail=$('#app-feedback-detail'),bar=$('#app-feedback-progress'),fill=$('#app-feedback-fill');
+  const text=typeof tr==='function'?tr(String(message)):String(message);
+  el.hidden=false;el.className='app-feedback '+type;el.setAttribute('aria-busy',type==='busy'?'true':'false');
+  icon.textContent=type==='busy'?'↻':type==='bad'?'!':'✓';
+  title.textContent=text;detail.textContent=type==='busy'?(IS_EN?'Keep this tab open':'Mantenha esta aba aberta'):type==='bad'?(IS_EN?'Action needs attention':'A ação precisa de atenção'):(IS_EN?'Done':'Concluído');
+  if(progress==null){bar.hidden=true}else{bar.hidden=false;fill.style.width=Math.round(Math.max(0,Math.min(1,progress))*100)+'%'}
+  if(type!=='busy')feedbackTimer=setTimeout(()=>{el.hidden=true},type==='bad'?6500:4200);
+}
+function loadPreferences(){
+  try{PREFERENCES.feedback=profileGet('gb.pref.feedback')!== '0';PREFERENCES.focus=profileGet('gb.pref.focus')!== '0'}catch(e){}
+  const lang=$('#pref-lang'),feedback=$('#pref-feedback'),focus=$('#pref-focus');
+  if(lang)lang.value=IS_EN?'en':'pt';
+  if(feedback)feedback.value=PREFERENCES.feedback?'1':'0';
+  if(focus)focus.value=PREFERENCES.focus?'1':'0';
+}
+function setPreference(key,value){
+  if(!['feedback','focus'].includes(key))return;
+  PREFERENCES[key]=Boolean(value);
+  try{profileSet('gb.pref.'+key,PREFERENCES[key]?'1':'0')}catch(e){}
+  appFeedback(key==='feedback'?(PREFERENCES.feedback?'Feedback em destaque ativado.':'Feedback em destaque desativado.'):(PREFERENCES.focus?'O tabuleiro será focado automaticamente.':'O foco do tabuleiro será mantido.'),'ok');
+}
+function setPreferenceLang(value){
+  setLang(value==='en'?'en':'pt');
+}
 /* Livro de aberturas: posições das linhas nomeadas em github.com/lichess-org/chess-openings (CC0), guardadas como hashes (FNV-1a) em delta/base36 */
 const BOOK_RAW='5kel,e18y,2wby,1gx7,1jfp,1rcf,mht3,f9c3,14hyn,2k3i,res,feeq,3obt,2k4p,3abh,sge,d4sz,17nl0,gmgs,9z6x,1xdp,jfn,8eod,2a3w,izii,kyrk,rzp,gjxs,azvf,9kvb,4wp5,rvpp,vu10,g9oz,2s5m,2t1v,uuak,8lo,123b,leer,44yz,28xg,f4qd,1ai84,9v2y,fftw,j5dd,emfm,62h,5vyh,x5p4,3w4q,ariv,pzjd,363u,tub4,18nh,6xlv,72qd,1t6z,1qa5,3g72,rho,81j1,cbgf,9sz,9s02,79g9,1psbc,7284,14e4,a85t,iedy,5yb3,1rfo,edl3,9ywk,74pm,4xrc,nl3,8d0t,jao7,1aj,9dv1,86li,t74u,waxe,12dcm,50ih,kujq,ethh,grfn,86ke,3nsy,6gju,222l,4fjb,7d97,43ow,axjz,4cw0,3z3g,lbi5,5p8a,8f5j,a8dg,3fjk,k9lm,ck4m,7oiz,8f3w,5nwo,absb,1cnd,ct9h,bb54,3xu5,ecd,6nvu,3gn8,e8mu,dyla,52xj,1qy7g,3216,82vm,divx,5dsr,1smu,6lsr,t3a9,e56l,k0zv,rsit,2ddx,e5n,sht6,hf6w,eg10,8qez,1dfj,4rq,d0ea,5fsc,2kaz,nfsj,iyij,5w41,g50k,qp1,1gb7,ey4,qp3h,ej77,baro,2od2,qxh,f7w1,c1lb,6py0,7cmb,hei4,szjh,2zc0,5fqa,3swd,3czm,8by2,3f69,2bkq,25mq,7w27,16c04,46mc,7j8h,35iy,dbpl,23sw,12j3c,8bsu,5ks8,3vyk,wgn8,3pjq,2o8d,jdp5,h8tv,1rcg,99at,a7oj,1wf7u,10bbm,y2d9,6tm6,5hjl,17eh,5nr,1oh9,e59c,10j0,4nzm,mz8h,f6o,b49w,gnm,eg5l,g0a2,1sbxw,e7he,9566,qgpg,2zi8,kjp,f73,kxpv,hrwf,zff,xab,5vdd,h15w,l44o,6l1c,qkk,oba,6cie,s9cc,5zff,6tbs,p4wz,3xmr,ndsx,l7ye,5jkj,72f,km41,4woe,udu7,iwgu,b75c,ts4v,13u8q,9nbh,30b2,5ei0,xv8w,634h,5xrx,19zu,4yao,asl,1r4,2d5d,5x8x,heg9,nbj7,brm3,jr5k,3gyh,lqky,jkw9,7458,1t4t,f26b,f7bp,9fv4,adwu,5phw,8g7b,246j,12ri9,2v16,4ose,911r,1735,c8wp,rcc,1ui0,6pwr,lbjk,e0jq,cg5k,4k1z,xyo,9fz0,6ov3,xit,eb6f,ejoy,5hbl,4rqx,b9hl,1jm40,4ewi,fcpl,5ogf,b2fe,ndt6,bz4i,7iwh,1579j,5lq8,zxf,7nsf,qm8,1bbk,10fmh,a124,ldpp,fztu,6eey,fxxl,capi,jg5f,6tnu,facp,3b0m,22e,793p,1chj,nap,55kv,3hwa,643b,6mvt,7uam,2a6t,otiq,sdq,iodq,f64s,u05o,1kygl,kyov,jtu,jja9,6y1p,p5ve,pztk,1bqn,12grp,ni5h,p4l0,10s03,3b5j,x6v,8mnw,7r6g,4wi6,4wfw,tqi2,14qu,1cnp,1i67u,5egk,7vsm,2fhj,1oq9,3ufl,1nif,3628,1qle,x51v,6l85,1d2se,605i,1nx2,3tnn,24q,ygng,5cph,44lf,7gk,b90l,28yh,hyrb,zgv,68qp,8usp,33sv,2ls5,siqu,c5pd,6l9c,ie0s,nuis,zpd0,oh1w,nfv6,5lzk,2ssi,5h2c,5aef,cxuo,2ua2,12le1,2qu7,2rpe,4nwz,95f,9hox,daak,1sgh,eg3k,fy1b,4ig4,7nz3,jj4o,7bvw,a039,1na7,oi9l,7a04,35sd,1j1x,1oaj,7oc,5qmp,4mpu,4tri,3gnt,3mzo,175x,9sq,73x8,eb2y,8uxk,61du,dh2g,6tqe,x1l1,5ijj,hzfs,3ylb,3kbw,4nqh,xvl7,a819,53n0,txg,bqju,8167,9pf0,4vgb,4vi7,2t11,1am9h,1zv1,76mh,ifen,2yj7,8xog,deef,8ul2,qqjj,lpvh,9ot3,d7d6,oyty,961x,9kye,ew2,buvw,cvml,3ej4,6vs5,7573,5mpc,aoop,1ucw,cx7,fjzc,drll,j8b9,1h6ja,1t0oc,c76f,7ce6,d0kj,b10r,2ctv,8mkh,5uui,3678,a96v,e82,xjmm,wa8,cqqb,jqii,vjl,fe8y,7zib,3efw,bhjl,z2,71np,kd0i,2u64,6px0,onef,dkir,1o4yx,73cp,1egj,a7fd,9lbm,c965,3kog,5ivz,3krt,b0gv,3vmr,342,e5qh,7ex7,7dd9,bi5o,vt60,84oa,2d2t,x997,4o3s,5t15,bbt,a815,h0xh,9bm3,j5p2,bzlh,f20,5k14,h67r,bzk4,4dr,a8kd,ay3h,51x3,sqck,jtmf,uiqy,8mpa,hxrj,28wg,4m7t,e1lu,1euh,32l,8h8r,lz5q,17ki,pupu,649q,kmqv,28vg,a1ae,2jie,1777,4jme,mg49,2vf2,kz5o,nmml,1oeq,jxkl,332s,1p1c,ttjg,68od,c8qs,3hja,2z7i,9wz6,3kqn,1obow,v9cm,9y6u,5n09,101e,1a3y,b1gc,z4zx,195o,7h2d,1gb3y,6lcb,b8xt,3702,6bq0,8gj8,txo,65jz,7g1,3j57,3m0t,4wgr,8avs,1gcc,sxjv,xcm,6arw,wkf7,1snd,c8ck,visk,3cj4,h72w,7sc,ghm,3smz,6ly,1dsl,bht7,1126,1asi,5dg0,a3cq,l2uu,6chc,ejel,4yra,howg,6e7a,xf7o,588u,g79a,ffg8,8i61,ajs1,2xd0,6sep,hqdt,2lwu,dp1p,lpi,b17h,6nqk,1hoq,xook,43uo,hn6p,qg2k,5k4p,nbsp,6v44,107wk,dr1o,nld5,6ng8,3gjx,m2my,20fj,3oxh,ids8,70az,eobz,2nwe,dqtn,4e97,30nz,cc9g,wgl,815y,tu0l,pq1m,punb,1qpj,1inz,ct52,7p58,dh3v,9jiu,943g,qse0,bq7z,nrpq,1xip,pk1q,d0l2,bz2w,ld3x,3n3d,7z7z,5p9b,8au0,3615,cdrc,4ict,309,ndym,9xvc,qjb,8rhn,2t3e,5l4i,8u7j,qjkc,9fov,dc6u,2a8s,9tjw,4nj1,a9sg,jx0m,20vy,byq2,8p5x,vwxq,8qw0,6rsm,2cve,wbh,3xrr,aosi,kix,br3h,5xe,404y,10b3e,vw9m,bw8y,ewmo,hqyw,jmo4,1pvw,8wya,50lv,xyhu,12h8s,f72,34ns,83os,8r9g,15tix,9jlg,1m0t,49v9,iu1z,7vah,4nu2,ago5,106xz,1qgp,bzvx,elk0,cn3u,600h,1cnyw,1gwq,5ynj,hcq7,dsod,16w1z,gryr,my6a,bzud,241n,cjul,4pir,asv,396o,49jy,9lou,2n49,87xz,46i3,8bva,fzwe,v2e,2lnx,4yru,101q1,4awj,avui,crv4,4v95,1cwr,9jr4,vqp,e71t,k9d,66c3,235u,14v6,2l6d,3iun,i89b,ayix,20ya,egu8,14ni,16ptw,bs4a,x4qi,77p1,ebgr,3ego,a1f,e61b,p0s,15sca,55xn,b9cc,3amg,dovy,m3wa,9nbt,ea44,m35x,3lat,1706m,767p,7w8y,1b3qc,v27,6noe,fhtn,lnuu,5xzl,olea,21m0,eh78,67ls,3ca8,7p6,jmw,fbdj,uj9w,bcnp,5mk,4k8u,ly4x,g746,uwss,eus,flsu,373s,l9d,8975,26jq,d50n,co2k,108ke,h0gk,4yc4,1jhrq,40pl,3wk5,n1yg,a6jr,e21t,gbz,4zmt,7er9,bzos,2353,12q46,92kw,3022,5408,34p0,j5vq,1rfp,k7pj,gn5a,4zut,79ng,csij,m31t,igex,9yxl,8j92,3jfn,c10v,9bje,zy0w,9g7,970b,5zs,p33h,3fvt,zkl,ew9p,ie7v,7dgz,1fmq,9vog,ets6,6hue,d0om,g7g,13688,1qj9,4vg2,8fh4,bmte,8b3w,n7g,dc6,dvhh,36tn,2qju,4e14,6m9r,co1s,o1v,o59f,p4xy,gt90,7q1w,90dq,60x4,2sqc,evqn,k8am,eyha,3yhb,232d,j1wi,1bsp,35s8,1knx,1l84,78t,6k3m,acq1,5se,60z9,22at,17wz,yix6,6rhc,1zvu,3o4t,5wq3,bggr,976s,564w,7nwg,aavj,7jc6,7c8z,97ag,r9b,ctts,3rni,4g43,2dsz,1f6po,47gl,3sh4,mfzo,diev,ajaq,akeh,fc4x,135oz,fmx5,1kej,1dm7,k0nz,1fix,2ny7,4433,wn7x,4pcm,ghac,5l27,2s5l,ay89,jhyo,2uii,em9p,5bfo,wlar,kpxh,3nr,d58y,5lqd,1p1t,rufg,4lj9,7wkc,82jw,8ar0,kvhi,ioy1,6qhv,8cse,9pd6,ie6,g48u,1rrn,261q,18s0r,14mb,hrm,302x,9v2,49fm,6ef9,3oy4,esi,tnd4,hnnd,gyi1,a427,x4hk,im43,nke1,mm69,40y1,x8m0,i78z,51r2,5921,3g9a,44g0,lzn,4x4d,6rnu,aawe,aoc2,gdd9,8iea,9h3o,37m5,h8r7,nfyw,3sm9,25z7,e72z,nojp,3z36,2vb19,1teb,kpdq,5gre,gl29,jqru,4auv,g590,1nrc,38at,i2ov,2rw6,3sat,bvbe,bnyc,9p4u,425t,1e0v,d61l,jhxv,1aj6,2ors,5po1,804t,locz,zuau,9lt0,c841,9ju0,11to,3r9a,9tv8,7bf8,1y1l,5j4v,cqtf,15shs,qml,s32,xk3q,ascz,bh0g,kshd,1ctzx,4jcf,ki1,f6sp,xpv5,7666,ale2,10br,6bho,28cr,ctt1,9ykw,7lvw,5pu5,8fjn,3d96,spdj,4dcg,6zs0,fa4o,eri6,aj8k,8urd,jys9,7xc7,1yue,86bt,7bs4,8sht,ekxz,been,p3o,bsvo,g83t,98xv,7nkb,7jgl,zjx,15vx,52e8,28g,aaue,9jb6,1sfh,47d,g5lz,fem2,ag7q,a450,ogbv,2o42,ah9w,5kmx,1eae,2iov,2zsn,45rg,35kz,fq55,888y,62lo,25yz,bmbj,5aeg,24gw,26mu,6uz5,8lft,8hcx,c3s6,6r4,86pr,5amb,f8ge,loyn,j8iy,3y5q,qdvi,4i92,3j9m,ync,jkd1,ac1,29j3,afii,3n5b,9crn,a2ys,16q25,1qzy,2w7g,ieof,1a6gx,5bj6,f5j0,4zpy,2e1s,gucq,1qp1,czo0,d6x1,as4a,6kdm,3o2t,qwg1,514a,6mf,u3jv,49qt,okwm,28ep,3zzq,m5a2,4mde,3izo,argh,ivk7,ahxb,4je5,l1m5,tlw,1bkr,7omi,msj2,c2wt,kx0k,64vo,6yhb,vj4,3kpz,1a7y,8dhi,ektn,13tf,6onh,1bmz,brz0,g9x7,3qi,4hz6,65gu,44i2,6e51,4rbz,kx3a,1nqu,10h,b3k3,1yjf,flpf,d3v3,797b,3y5u,6izw,15eu6,7f2t,1bzu1,3bfm,iy48,3qny,8g8p,4zcv,rhr3,nt02,256j,trqn,1sbb,19fo,xaoq,13xa1,gpii,hgzs,egm3,bdge,aj05,6ilq,86h0,3guu,oke,3r0h,c9nj,2ej1,14s7,os0m,1e48,2e5g,42q1,jipf,45is,2nsi,zbf8,jntk,xcz,8let,lsz6,5sp4,3i0y,7nd5,7eu9,5qni,b4pq,4jqi,dcbw,2swx,4dj6,effw,1mww,d3hc,shh,ge06,3ofn,adz8,hav4,6my,dw89,224z,pbpw,aavr,2f20,j91,2md5,gj29,anyh,6bz3,5odd,234z,112i,c3tu,c6r,47t8,2roo,4vcd,3f1,1jgd,d6k,4rjv,16xkr,120j1,54vt,xell,cink,3bvn,93ul,iy31,6omw,s78g,1t31p,uky1,mckh,5zmc,12bh5,g8ze,j1sv,2xt0,5jub,jdo,91ix,8kpr,kizh,6vkp,n7hf,1z25,10u7f,3j6r,3x2a,dvm7,qfdt,bo7m,8uzb,1j4r,659u,dcty,kpz,6lz8,75u8,3amt,5jwl,5eql,aann,4tgo,t5a3,cgii,bsun,2w1c,8066,3apu,2s04,55ub,m4cv,108ry,advk,198pp,u0v,7wjg,a8ib,o9ss,qndl,8plr,58ac,dao8,77np,pzh6,2na1,3c2k,7o1k,p69d,nsi5,vz70,2hyi,5tfk,odut,160wt,1i4f,7eqh,581i,byjy,15mhp,a6xz,6iej,o0a,fjeg,ipt,ljum,cz8p,17pt,31xq,nny1,2jtt,un83,dvpb,hrjr,90qm,jnwz,de8e,3qb7,2w7q,g8aq,c5au,qqb,6zrr,1zuq,1306l,2a5b,aiap,z9t,qgr6,6vgr,3gt3,3fhp,dwdz,b3g6,6gd8,7nis,41wd,8spt,22ep,77ca,gv8y,csfp,3c94,11tom,ian1,ie4,hymv,hj1i,baed,1apd,1fbpq,8l9t,24mq6,4okx,9o11,lkaq,havq,3v3f,2otg,7yj0,1i3u,3nym,52td,6jpt,gduu,cgah,9m5x,7yy6,w488,dpu1,4h5k,iyhl,r4yu,lax9,4c70,q240,bgyy,1cc5,37tk,ay2p,83tm,gn3c,3ohm,er2b,4odq,1ccqt,36tt,2s0r,58i6,5pm4,276c,13pq,4jve,i5g,drg4,3sjp,9ckc,u1kx,bapu,11wu,a06y,b2l4,il6c,2092,cz0a,aavv,2gi0,2hls,oi5p,3w6b,9qad,1rf4c,3rio,5uod,621g,hchr,dkdc,t0zc,d53z,2g2a,o4y7,9htf,1w96,9fcp,24n0r,a36,dfxh,133z,10i7,4yoq,a44,97eq,5dh6,24e7,dv6,48zy,v1g,8gsa,2f48,dxmx,34ao,fw9a,8lvg,kgpd,92ca,g480,dlef,73ri,o7ul,6hww,6s6x,u20y,kkeu,mecy,gtwm,9oow,awob,1373j,4nvz,7iae,7w0w,in0o,2zw8,32my,3kyl,14831,3hd6,76bp,2yt0,151p,b42p,2107,4t5d,37ep,t68u,350,b6xz,l10z,glw9,10ljw,zhxy,s5d2,3sky,11u3r,78rz,3fx5,9ek1,oaqp,qpg,g9wu,v8f,4sus,1fxk,7gba,5wmj,qgef,2sjp,1qq3,p2pm,8xmg,a98t,67u2,2ujc,7goc,8ptr,8h0m,6tsg,6iv8,h4wi,nmt,pna1,ektc,86um,zb6a,15yu,1iar6,qjep,8m2a,7lkl,96p,b5oj,oxu9,1448x,33b7,pwe3,2c8p,37nx,xlf8,88ql,3w4e,hxly,4bzs,kk9u,2tic,gsq8,kq9e,g2fg,l56k,n456,b6lb,2ven,7fkt,fer4,mkzu,cn9n,37n7,12s7p,1w96,qlbk,9luu,37sb,2tgd,725,g4kn,xd55,gr4h,5b7p,wgn,3iib,1cs6,2bv,eqvm,4i5y,p1q,cwml,7nnr,potv,3yc9,1j91,dytm,76xe,vwxb,6tnx,2mem,82a5,2ulc,iq4h,6e72,guh7,3gle,2rq0,735f,dag7,d9tl,566c,y20f,lc50,uq1r,1knn,gr2o,2owd,lbmo,32wa,z955,13ju,m7io,hovg,2uey,b1q2,1kj0,n47d,xri,ent8,7n2,cl1n,7pt5,1t8k,31ih,5vpq,76dw,c1z,3lzx,5l74,77qi,x8eb,4s6j,ajiq,1upn,bvok,4fyw,32se,3dp1,dry6,7yyd,1n89r,lhty,ughf,c0cq,24jk,2oyr,aoe4,ol3,434k,13na,bao3,3z16,58n2,oou0,2w8i,eb6t,8x0,9xi9,erre,fo4v,96d7,7zvi,d34p,2lp6,9zjc,6mzr,1g8n,36sf,26g0,10yf,6ap2,f91i,dufj,we8o,y4d4,ccu4,7aib,b64k,3fgm,eg11,echp,f0le,ibo,gqhf,deaw,4lrh,5vsb,93u,rkxe,3cie,ekwr,i5rx,5ts6,2fzm,3038,2e9q,bywq,fy23,13c1b,daly,43e1,fzko,37pk,e9yx,xns9,4e4,3vfy,130y,30uc,3okb,68gk,2cg2,djr8,dsw1,2a27,jgr8,c35c,5dgj,qf3d,8de,9q8f,2p5q,5dcb,6h4d,9v3x,fnrf,5ewd,h761,kkc6,1bdx,lsy8,lk00,647l,7wjp,hpib,3dte,9ekp,1g6aq,pfbf,6auo,4255,x5xo,cbqv,2o6c,10dmi,75m6,32b5,17rw,aeab,sis0,310k,i9nt,9el6,3ju6,1bw2,15m,6cfs,9nfj,9aut,2epo,3h4m,97kv,bw4r,v9,2fry,59f8,c6ov,1u0j,76sj,3mij,9ubc,9hwd,6qh4,ehc1,spka,2sl0,jnun,cysh,bzkk,eo5d,qc6v,83sy,96mq,4bfa,tjnq,qerv,umm,ephe,72no,a64x,fcum,7c1h,ctcd,ep2t,19oj,2tqr,osfm,jyd4,wkt,cdny,1ydi,50a1,uth,krtb,e1ap,4w9x,bwtj,9rn2,5e2,7zy2,jlec,ypxm,kn2r,7bod,dhp,w7vx,ix44,h794,36n5,2frx,2olg,4x31,45h,144fr,c7ez,7fau,fpq2,7ax8,3jeo,k30f,f9dm,61e3,213p,25zd,6j1q,536i,l00j,d5um,2216,7iwf,26f6,9azj,80za,hi5p,3eh8,iaqv,os0p,erbl,shel,do5p,8fp2,3kc9,9u9,2axx,kr8m,qz2a,98fw,267l,pbns,oj3i,prfq,fwvo,hmq4,a4hr,kiij,747x,9zbn,14pu,f79o,6aek,gxs0,z14m,25uw,fr44,5og2,efph,vgn5,ifpi,38w8,1blg,y68,1m6b,ytr,kzxz,4gxs,wke,k157,15wxv,6sig,h1c4,74oh,3zv9,bukp,a0xb,w20n,bzha,26se,donl,3stz,9tja,hy40,1u8st,hgc7,5kw,vmqz,73zy,mkm0,c5lk,1x4d,bqwe,17ei,2oy7,641,7sye,1ex2,3px2,18hat,tyi1,l2kh,hk5,6frl,s2,5wf,83eg,1gow,7c75,2e4,eplt,86sf,d8e0,wk1y,8quj,eb22,9and,105wq,3684,1g36,52cw,viw,5z58,1zab,ao7u,9t96,nrsc,4z3r,zlz4,3j9,1jhq,9dyo,irw5,dbva,8f44,11rcg,h4wl,65rd,f7yt,5rfv,3xyj,5srf,2s7n,6ld5,3xfq,5995,b3qg,ka4,ah2q,1ptz,135ko,o7j,hwj3,s44g,869r,k6x,1nc8,8nnt,715,pav,9rmg,87ka,udhj,198f1,3ipd,1mkx,9j5e,glos,nndr,fryc,in3d,cjlj,uli5,7au9,1x0z,cd5a,4xz5,1bog,327n,36q,4ck9,a8ky,4agt,lsq6,u2w,5w1d,dld,te1o,8jos,awk7,f3ee,75le,42hh,53ho,3ktw,kukk,feoa,bytu,8nv5,9qv1,rpk8,pzy,wg83,mntq,virc,g7jp,ib2,eqst,2pcj,2x0v,f1y8,2wdb,3hi6,35io,6x3y,3y6w,vm1d,dgc,4fji,9v12,1nftg,toei,anul,k0bj,5z7,ss9a,fess,spln,u0jh,3mw9,35y1,9ss5,1zkm,19ms5,7jdt,gct3,7p8x,q53q,a6d5,144tq,d7ye,8l7j,4uv2,luk8,6tfo,ut3y,9bvq,3rf2,i98,7quy,23cu,iibu,8qs3,eb7w,4m7j,zxof,ecvi,80sh,71pe,7vam,439x,9iy,6age,y4uk,uj87,45v0,3tbf,3lfy,10vub,106s3,enb1,3s04,frgt,21ps,bf1a,cyw6,4k8p,fcce,6u8c,4070,lk3g,g194,9vbt,15go,drl,byea,dx0p,18vj3,234j,qbd1,8m7k,1d7l,6gno,3fcb,6oeq,rs4,oz9,e4pi,4amk,v23n,4wnp,6xs8,52e3,101a,9qkl,1pfv,56uq,gmts,t0cd,1563p,xk9,5ux,bvd1,e4m,6gq5,1gfw3,ativ,d1b4,1o1m,6e1f,327h,9nl,isp,ks3n,n82,it52,2cxv,3pnx,b30q,232t,40ww,163d,nhgn,81ht,4mf,d8kz,x6jf,7dx5,eli1,z9hc,a2w4,36a1,1rf95,1779,abdp,ihwn,83v4,63ch,pvg3,gbpu,7pif,ao3g,bpep,6hzm,bl69,1nne,j8px,wz70,d6o4,4pp1,uo5,2t90,1445,55fz,4bpi,ez7k,i80s,7jub,f811,vzpi,1t9g,jdzn,zar,1hh1c,19l9,12btt,ash,496c,5mgm,a3j0,2vrn,bdu1,1qka,4hrw,b2d1,zazl,5o74,3twy,3zo7,dqmb,ny2d,4xzi,179g5,4jf2,am4f,cv3u,wvay,wtc0,19rs,9c35,3pxx,ki5,1x4k,i5fx,30l,jj4,18smu,4jyo,a67p,1vc1,bz4y,sinx,lagq,p490,ci9g,3848,bw3f,102ek,luz4,dhq2,1o4f,fpco,tsmv,2ju,g3u0,p4dc,60df,8oin,oepf,heiq,14v4,i2n5,e6jz,cy3,e15i,oh9s,f0hj,116c,hsvm,2uuu,4i2b,1u58,uq0n,tci4,7drz,hrvr,jzrd,21uj,qaxy,7r5a,pxc0,8gcy,159d,xdxe,dire,3dlm,nkds,1ne8,30or,t6d,uabr,60wk,2pno,a3v9,3tds,9s3w,139iw,jchs,hbf7,h6r9,12i6e,cmnt,193xp,owdo,6qe3,2c6d,9ui0,a138,kxug,rs8,4alj,y0i4,1drj,ng07,4fiq,1ckx,2bk5,13j4,hffs,4z6y,kz4q,2xys,64ef,5e3u,ac5b,5h6c,9iri,7fkc,1fcd,8qkn,ysxl,lavb,5f0r,3efl,b657,3fyu,7gqa,o4bn,oqh,9itj,6k0p,2q15,7wrr,1hj2,7a9,8xx,49b3,1c3y,ic0b,9ifq,cczc,w7up,lr2p,96yw,6vzo,4t8x,72zg,fu25,yq1r,38s7,6msi,4zae,kag7,4vi3,dg60,6pb0,2rpd,12jd,aplb,x3f,inw8,1jqt6,hjrp,1nmf,2zim,l11f,q8ry,813q,7kdo,jotw,1a6fz,1sr3,dydh,bjz2,2zlq,5apd,sbqw,na9u,haa,j4j5,nd,b0t,i1m7,e1pc,8zwr,foyw,2eht,pbui,54f,bvg1,bea,h6qs,9ihi,dpr5,d97z,dcry,2bjm,6sjz,1bh9w,2gjz,nspa,5onb,3pn1,3xyo,hwo2,4uso,cugp,bwsh,asn9,5pat,tcbv,mgmt,1kohf,2zdc,fxi0,12tln,fq6,i8gf,jts9,9djq,64mi,8k8w,dgxw,lbrs,rn6z,6h4q,1k5o,nn8,dujr,fv0x,6ynz,8pq,dkfp,952f,gwv5,4cj6,4ic7,3oyf,1rho,9zfg,ndgi,k1vy,2b0,9tld,lhzs,8eel,sxa3,cszx,96p5,16drh,5mly,3ni,n52r,2hty,136io,5dq,1ieg,1a9jr,1ka,108w,26aq,1aqs,2z9j,btyi,g90,iee,3b0y,kdma,htzq,cs1,9dhw,gm3,833i,667,u32m,5os1,8mbs,4066,2k2i,5oay,8xb,r3h5,1dgs,h0ch,u0du,5ajz,5t3l,k0j,nem,1img,6qn0,3w0l,6c6u,s0m4,9kzz,10pee,e3j,nqb1,hxp8,4vs5,zgos,38px,9c4g,lqcj,j2ps,5t7z,dnnk,mijj,kx5r,bgkq,h0rs,252l,6mhu,1ffj,wfb,2tvh,bhi0,peok,exh5,61o9,fse8,6qax,c8wq,5bz3,1vye,7kof,2jpf,iz1q,1gs9,57e7,a4ma,3mj1,56kw,4ebh,1vuo,xtz,1zqa,30p1,2xik,1raj,ug1b,fphu,p16q,io01,400c,tlpj,1bou,atw,1m5c,dx,kczp,5nkw,l40z,sfkh,4icv,hq3d,ja9f,9rl7,53ag,bt5,1yks,81v8,cj4r,6zk6,c2pd,ewdi,4y86,2q9ff,710l,16vii,a8ir,23ve,985f,4j8,3vn,ilb,ajcl,1p12,abu,wuji,la95,exi2,48ag,74be,67io,4nj3,cyi7,1p54g,2gni,c7sg,238u,2lcw3,cqnn,1q2hn,21gk,ih4h,v16c,3i0x,kskt,dcr,4gqf,66kn,3686,h9h0,47np,10ksw,hv8r,28z,ebv9,3dcd,5k52,76t,3sq5,drit,92rw,jclv,70zr,nkvx,7bsu,n9j9,dl6f,wd1j,15j5k,6av9,7vy1,1cde,1wqo,6hyr,rp2,9549,btt7,k1x,14b1,99np,13ip3,udjs,55hn,41kk,pxlb,nysf,tyb,12j0p,repy,6v34,30sc,z1o,687d,x1v,2pwq,8eqz,atem,1leq,3b00,1nvf,905k,5i2y,h47z,ylh,1npjg,8cej,3s2t,45cl,8thb,fc3z,4xyz,25cw,dg3j,5qrx,w7wh,5ir,g00v,8cko,2oow,1ooc,uzl2,a2ee,41a7,38v0,7sro,b6cx,7as1,huhx,7j55,1gxm,5t7q,2cn9,emp,gq1s,1awa,ax0,61li,8rgi,v2g,5iol,db0w,1m35,294a,tdn4,8hpa,3nmn,cayw,amv,jbi7,6p8j,1gyx,1e9b,4ph,1909y,8xw3,4wt1,5c2h,fvx4,4nx5,80oy,17k0b,2t9h,3qh7,2qap,4v5j,2mbb,d5vo,4708,rltk,30hr,fbph,kbgv,8ifj,d9p6,a4lw,eipm,4w4u,1pzd,cjd5,3b3o,v82h,53jg,8pof,3fys,u99,c2ek,2rou,zhjx,6m44,1nya,9hx,nzh,ab,qa6j,1lc4e,muei,jqj,1lkg,7cqp,vvkn,512o,iwdi,8a9g,eyq,d0f3,hr7e,xcet,39jz,fsr3,pbqw,gftr,b84z,hal,asto,1kr0,7544,2m1m,x7d4,186vk,gus5,4fcx,4ku3,2c5e,2gpz,gzv5,573e,fhz1,2v0o,4z75,zchd,6an,z792,1p2c,w5lt,19mf,j4j4,inx0,b4x9,taxb,7bmg,hm2s,1nxyu,zr0t,udnt,1019t,mst0,5eyy,919j,hfhs,42bj,3gek,n75t,719r,1wsn,gtby,f4s,2ckr,5wh0,7ri6,9v78,4n98,e8g6,colp,1cxl0,lm2c,9n4k,31nk,8lf,mwzj,1lni,92ly,72r4,63ii,9tf,6mwg,3yqx,pwue,4vnk,1r3y,4mdc,ucav,28xj,8sgj,colf,2mwk,j1wq,eqih,amuw,a93e,qcu,dk12,mbr7,2j72,ugzg,6zh3,bvud,yo2,4mvt,8cbl,3g4,czaf,9p5t,175bf,dwyy,2s29,613t,4pb2,14ty7,6bdd,8hbr,1lzv,jjbf,csvj,ppbz,5jp1,npe,2797z,2c44,5rak,5sba,3h,54ac,cqfq,gla0,7z00,2x01,odi,y6xk,10kne,1qz0,1rtx,k5t9,b6cb,f51o,hk16,1apha,s2xj,6l93,cuyv,e36p,s1yy,ydvj,dl5l,eu5a,d41a,3hna,81vv,2q19,urtp,a8vo,f5eb,3mow,9je6,hecc,em3n,771r,8ba8,7xk4,53i5,mrja,okb,66ay,8fxx,12vsp,8tcm,f35t,1210g,gnr6,2i9r,a41l,5n2v,2whx,85s8,6f23,hn,3eq9,4ory,8lxa,benl,86p3,5wq8,2dc6,7vn9,ejlu,97i8,cz2j,e9cd,2kj8,c17,3ps6,5f8b,7wxa,hpq,9bxq,g3us,3w2l,7595,2yvd,5k1d,5xg1,476e,hn13,ai5h,3fs6,7cm1,5ult,3l3b,2f7g,kckn,6gsv,nd6,8zep,5y23,m4p8,likw,eoi3,pv1e,g2ic,11ea,2n2m,3s8n,9cmh,3ufb,q2k6,bvjs,76e9,prhc,elur,b7oy,59im,acbq,jmj6,a6kp,169qg,2ney,1nec,6lnh,11u8,27ot,33vn,1kgm,65wf,bb5u,fh7a,2bwj,cd0p,knc8,2hzy,ov3q,m28k,fgb9,fspx,9xpi,bxie,emuw,ljxt,g21i,ow0p,u7p2,538n,84rp,cuju,b1e,5hqi,chlo,2z8p,kb8p,7gw3,2l5s,codg,748b,vp6h,13jy4,9v7h,jk6b,cb4i,wcg,je4j,1woz,swwv,i6js,jsw5,49bs,zcpq,tsl3,7f6h,53ly,1e0h,1gn38,m3p,kffb,b79l,6euz,379a,980r,2m56,hw0v,ksu7,buy,228l,1ugc,908u,ff1t,2hnc,ubse,5qye,6pj1,l8fi,77it,21t,73tp,2767,6avs,49mz,c2x1,2ydj,1cc5,vay0,8thr,hoff,e7o,1au7,7bgu,1jns,aymx,3cvo,lf3m,4yti,8tir,3mo2,bvc3,55x1,gfzu,394c,mfb,1sn6,ein8,39he,c2xd,w0s7,17yr,kppn,3d4i,bxuj,45n8,5sij,293i,g8no,a6gk,b1sp,7dew,cx7h,htgd,p2r,yc3,d6t7,eh5x,1iq8,2yjz,j4kb,uei,dnpr,5ery,cn2w,43jc,85fb,1g5b,3kml,x442,c32d,7g8k,6cqp,6x8p,nug7,38k,gqx9,9pgu,1oer,3stj,48rx,5oad,dxl,5k35,6zmc,3kju,5iyb,26es,1hw,adne,bdco,dedf,16htk,gi80,6z28,2yc3,5gnu,adi,9v73,714n,g4vv,k7wu,358j,l2b7,4dhf,5xdw,7ui8,7az6,98rf,1z81,1zd5,8yr7,3nsj,28ar,5p6f,g1fq,saxk,agbi,vvx,a1eb,726y,g2kr,cojk,ofu,8cdq,20j0,2h3z,6uxm,3chm,kwlr,11er,1i85,8la9,11sz2,262t,5456,4om2,fpy8,hai4,c0s5,xkng,2od,clg7,nvfk,1tlu,7vsy,huuk,3dp1,hhtz,1djn,1to6,agox,adbz,1kqb3,aeme,5x3h,t4ub,8sr5,71nl,uyl,8vu6,9m5,euhb,765k,i5b5,w1,ir6s,ev63,3wt4,2aod,kn6b,18cea,qy8w,e6qb,5x47,1mc7,nca3,9c1e,1gde,14tw,so1r,c486,7wb9,245y,8zpj,157b,604d,ilnb,ulp4,fyk2,a6n7,gcrd,3lj6,5d7i,6mae,ajbo,3gpb,m17u,diwm,n7vj,115pt,o24s,4y6g,a2pt,rstr,7e27,m5hr,al7p,7s6e,7b61,foo0,hnzb,8n2n,4p17,2rzv,e4em,d9h4,a20m,tvh,dgjk,ivkz,123tv,6nnx,10cut,4qei,kgf3,bfik,198e,8ma7,in91,shj,imjg,qa9,h188,523j,f2q0,a4wm,2cfv,7krp,1hr2,b9kz,2b82,2i2t,gwyk,daqd,vbgp,1t2y,8153,4no1,pt43,9zsb,a18z,50tx,7w0,5i,45ex,5r3w,3dfi,14kk,12lfo,opu2,tru,vsss,vnb,gr51,is8s,7pae,8v3,mt1u,2dmb,dm4u,ds1e,8jjt,freq,77vg,4z4i,4ca0,xcgs,5scx,901b,adkm,5mw9,4x7f,1bw2x,1ekmx,1mhlf,11jn,9iwe,15yz,585g,99id,3oth,79fj,7p3p,40j9,uiy,hqyl,7afn,5wo6,ch2t,q988,relr,27xw,3t13,k90t,abgc,3dqi,29pc,8b8a,j64g,1mh8,5jlh,pz7,wsr4,4zmn,13uiv,4gbt,olb,9dwn,7s1f,rtl,sdzo,19xn,4848,6sdd,iti5,93j5,3iiy,nv2q,6q25,kp90,br4,qxao,ryiz,7r71,jv8l,fy9r,hl7u,bixn,9dv3,qre,cdl4,1a0x,m7g9,8mg4,acal,1cq0,ioji,b4jc,bsik,1rvf,b68h,b3pp,l0ig,uemp,8jq3,283p,2nvo,eh7y,ctnc,bumd,7csz,33a5,8n4p,bio7,1coq,42yi,bb4f,10vpz,c4w7,fbqo,fces,7e2,jk2q,b418,3uf5,1wje,9y2l,91sh,88za,58wb,1672c,86nn,ah28,194c,h4k6,c3x0,sau0,x8ws,1hfos,cq7x,6xez,22ai,3m2x,hv8j,erat,j9q7,58hq,77mh,jk6q,1bih,c562,wl0,g7tn,knba,rrxw,90qx,gmwt,2hzr,g60t,79sb,2s38,84mi,gv7y,938,y5hk,gcyg,14kuq,fpqh,r7jd,fk4y,hf6v,g3i,1rii,9wth,isdz,hrju,ih8k,7jf9,38dm,6lt5,35q,pyz,y3q,5qoy,w8uj,2vll,1lhk,4bg,awj6,6u9l,1iso,hr32,fmdc,l08e,koe,ovel,6v2j,llgy,586m,8don,cj9k,bi13,7ep,9ali,n0w,58d,49vn,8ajl,7fuu,7pay,xveb,8wm,3jnb,ob72,9qp,ccvc,gagv,qcmf,3r1n,x33,mmss,wec,f3mv,11jxr,76ph,i4fg,146w,8f63,kjqo,8ahh,bdzb,dxh,e8ih,rnmg,htd9,7hro,ad2q,j5p2,5ree,xj0,1czyk,i5m0,27i,7wii,4n8d,lk2a,mphh,4kas,ibfb,8j10,5h36,e5k1,8gub,xjx,6kkd,8a5z,wpd5,5mze,ykq,36qz,11cn,kcly,62s9,a997,kdpl,5upy,deg2,2ayj,16yq0,j1b,73q4,kmg,6nqd,6ojj,4qtp,f3ce,hdog,9r86,s2v,60j7,dgp5,ks1g,4ojw,k065,e8bl,1goz8,32da,16xu,k8rr,o1d0,d567,96m3,k92z,r4l,7tqs,nxr0,7iro,lanj,i4gc,ds0s,38jz,125z,180r,pit7,6y23,o6b8,7rio,uaaa,3me5,cvu9,3i1x,bz4i,11k0,1c275,dams,indh,jtpf,gr8c,18ob,h5j8,t88p,1mgw,ltja,31eu,rv0t,b6w0,3uft,rn0,sy8,2b9r,rsrc,50rv,duyc,4vve,n9vj,7w9b,alm0,ubrp,4536,2ft0,23yr,d4h1,nkvt,4cyy,36ti,5087,yqa,cbh5,5zu5,cdo9,i5zr,adr0,17o7,55r,4zil,26kp,18qd,81n7,2jj9,lbc3,f4k,bj61,i83c,11dr,kvyx,47rl,8dv8,9iu4,a,nns6,daal,6zki,m3p,9uxr,alai,956,a04n,8re3,8wh,o00s,4gvx,1bf7w,135og,b3fl,wj14,mgpi,b5nh,j5l,gc78,3033,6zf6,198a,62b9,rggf,3yq3,cbgp,ef6b,1mq9,hr83,36fm,dkb,my8g,41fd,f4fr,4rg,2j7r,46cn,50we,hgbx,6wdg,ajf0,16h4,dpls,26dn,bm1a,3nlc,1rh1,bod2,74x1,jt51,fzyv,4jnt,hdts,dxe5,tj2,3940,j27c,g2bs,fn6m,arzr,cykh,cfh7,29qk,320f,gor7,4wa7,8vzr,1hf3,3mkd,c7os,1oeo,2apb,6i0b,77kk,jwyy,9bek,3p68,bvzc,bjtf,e6vc,eoxq,uetb,20ug,1tqm,pxhs,jovl,nl47,j12d,2jds,1xuf,bsau,38jj,1amhu,chei,2cs5,34cq,bscd,fg45,10dzv,dk6t,7y25,mady,180f,hgs5,jc2c,1zgz,1vp9,gtvg,cqcd,pufu,779d,xwb,20ax,ayqf,of6t,ij2e,qd7h,96h,g2fx,giab,llcd,5miz,tbo,2vef,71j3,9rbm,33wn,15bsc,5bdq,9jks,3b0s,6zwe,ae2o,e7e,11e0,qwx7,bxu7,1pbj,782s,cvi,62ye,4vnn,2mki,73el,1qn8,12y,5xd5,8iih,gc8w,1kqm,1ul1,i4n5,5oj5,8k1g,6jep,6i5h,73ss,rw2,458j,4upb,7anf,2bqc,1nnx,exfi,r0g7,4pr6,37ps,5gl4,ft82,ipmh,amtz,l713,1kq7,bup3,3g85,vrl,cbat,7b2s,2faj,2ggq,8779,6ig9,3dhg,12br,m4f,3ppq,pnrq,dz46,mjnh,dq8o,fn3m,1n2i,4i1o,iwrr,1inm,c2s7,k4eu,bvui,9k3b,7h31,21kd,eq5j,arfr,e10m,nran,g2ud,qtk4,en4c,5nsi,al1m,7sft,ioq6,2f3d,d99p,l3nd,bwa,ju30,2iez,7tdp,x8bk,qlrw,9x3,82fg,f0nm,8nol,khov,62cn,2ejd,c7lr,1v7h,91wi,2dc1,ohje,w5pe,5tt,wvh6,3qpu,1qz1,72rz,eopv,4hi1,3o51,ex4h,dojy,1476,c24,ezhe,j78v,7h1n,25vc,bndg,fmpm,hupg,qelt,z1ca,hqvs,fq3d,4nrq,72dy,30p,2get,k3lz,d2h,5upm,uvdh,5wuz,30od,fg89,jk1e,1g59,2n3i,as0o,1uwr,9wj,za2,5yh,rt4f,7h0m,1gelj,7n72,ruvs,8up0,3ogl,13rkt,2xbc,1mha,kgth,87bt,333,7enk,bg8y,2pas,bc38,o3gh,30cg,7eg4,8a7b,4hhc,6z14,oeyr,6xie,e842,4x3h,d44h,asxn,w1jt,trs,8kw3,7usl,7v03,9bg,8bu3,1wh97,9w56,g879,lil,hon4,qoaf,1cee4,eyax,4a69,1w4p,5w34,a7wl,nwbk,jefc,23je,35m1,fvdh,5ddd,4utr,aclh,5jws,a4en,2p1v,75ee,3jbs,9y35,twtf,3wn,uf9t,36nr,9y0g,ejtq,8i6w,4d29,hexn,10ul,h0y2,48sk,rs1x,a7si,5ri6,cgce,45oe,ebgw,khjd,fct0,5bm0,mg40,o2e,fm0s,90yo,3yho,14p9h,19p45,114kj,1eov,37j3,17u4m,6gf6,9h3f,84n0,2wvf,d18w,lhic,t5z1,h5y7,25ju,685l,a1p6,1c2y,86nu,gsm3,5t4a,1od0,l5hf,o1kr,3azw,6amk,6bgx,308o,45lx,112ks,ihfj,c4e9,fyjk,7l8,ow8i,403k,cid1,6iwf,dd8d,mjx1,c9z,4fp2,rh8,bhb3,8i1y,32gx,hr2s,idv5,gxox,7a18,1ymr,dam9,lcat,7y47,1vqd,7lj1,bpy7,1clw8,1n5j,pid2,gkgf,lny9,4cvp,773u,e57t,e5uu,kg6,1elh,jkz4,dkcb,8pul,dz4j,g1mp,cuyd,h0jk,15cj9,3ezn,4a87,hj0p,buib,1gicy,8quq,1tgq,8jkz,ahl,7eam,1526i,196h,fwa,2k5k,i6e8,uifj,2sa4,en6y,5uym,qt8,6e0n,a56,5pep,17opg,1rtf,3bx9,rkqn,yl3,9yiw,8md4,3b6e,5rq1,4f87,p0dp,k89w,dm2u,mddi,c4i,8vvt,pwb,g5ot,8u9p,oif4,6j80,76bl,mob2,clil,7fh4,4mtg,4zys,jc9j,29gwn,s9ip,51kd,3lnv,36ka,betz,4974,63t3,a06x,w39v,mxc8,mcfr,bz6o,7zsj,1ex2,4fly,mad5,1zsf,6v9l,9wvh,pp6j,lz0,8psm,12b,xc9d,8r9y,64ou,1fab,oanj,mnfx,4n7a,545h,2rsy,5124,usx2,65a0,3oak,cpu2,bitz,1hie,inrp,fgr6,753l,an6,j29e,sea,35dp,12b1z,6sd,675c,6pvi,dbqx,6bpa,214c,3916,274a,2zk,672e,4j5v,pi8o,10dtf,308z,4mb2,fwkf,2tl2,mfpx,ap0m,8aa2,d1xt,gls,9rhj,moh1,39ik,yk9,6fz,24c4,q90b,1wht,gbns,sl1g,l0cp,6os,1cibo,nmq4,11i6d,8o6w,19c2,4nr9,cwl2,vyk1,316t,mf1r,i6j,k6ls,1a86z,5v1n,yza,2v1u,blnr,f6cr,f29h,gku2,b2g,9vbh,ccx0,epp0,4syn,l1bd,545q,2c79,b9mz,50ie,jir,x410,rsp5,pz,8mgm,5ex4,17lcu,7tjk,5gnt,31ij,49fm,5q3r,pjy,sos8,f79n,fasl,bcru,8vev,5gyc,3o82,d30r,ajtz,7k9k,47ot,f56m,4dol,3wxp,1vuq,2s8p,8k7j,cnn4,3oqx,4ba7,hkck,2a8i,b3fi,6a7w,ihm,81b3,2d1s,bmbw,2gag,2zep,3kaf,mhd9,vmbh,6p5,myv2,5poy,l5gt,4bth,478j,92d1,1nj6,9rux,dvhu,5x37,1r76a,ixok,jkgu,i74t,1k7mf,o290,1mxv,9v4u,262z,62oz,5g0q,g2yb,51q9,argr,8b,e0y,1nfx,3nm9,xsy1,kdzh,5ltl,ezgt,gpy6,b29,n7rx,2gfj,aa8a,a0me,5zy7,ngrv,c133,9jei,g9wq,9tpx,bprv,h6p9,1g3ec,6r08,laie,14m2,4sps,atbv,1oxox,ahp1,a9hg,41dt,4ddj,gnio,a4xv,973j,iimj,gefw,ny0t,pom5,k6pg,ryne,abtb,jpgk,1gshf,93yw,c7mq,eso5,2hoa,na22,49r0,7uo2,9go6,v155,5h65,ba9n,p3i6,80lq,nvw,5v1i,8d0,54a0,qah,i3j6,7bzp,3qxl,kie8,tkln,7wk8,9ahk,1mdu,43y1,k6qz,rlw,jkqo,3s6t,1557,6hy8,3ezj,mat4,m6ns,pzn8,7vhh,87k5,4phq,5lmc,kl93,cj5l,4ljb,b9er,x4e,8b7d,dw4f,6gk,rl9,ddhu,3nbs,a0if,2mbb,e2tu,ltq1,2bmw,21vh,6v4s,1ny1,1msrt,b43l,dais,ae1c,1dfe,1q4v7,v2a9,yql4,699t,4l68,a2nx,2ci4,lzat,p912,1g5d,pm8o,2prg,j2on,4xu7,5752,hzp0,6ag4,d11n,crn4,34tx,5y02,ibm,awi8,d7z9,8a7k,elfa,50jc,3mii,dcpa,6qjo,5obq,8hrr,507r,k4e,15cc0,8fdq,ba83,33ds,7r3c,fqi3,jdgd,7ggk,26cz,dnlp,bc1w,5yso,10dwj,8opm,b3vg,1cidn,t1w,z1f,keg2,11qqo,268z,1qzq,wqw,2nho,1zpw,migx,8cko,30hd,arq1,1g7y,613,1q4p,2qby,8sby,2kce,jjb2,2gdu,m4w1,8b5s,3sl3,ffb,11k0,tpo5,253c,f9f9,28by,6ohr,mjd4,g9ci,4fcz,90rf,6rj4,ca04,jpk,tumz,2mk1,14dw1,2og6,j4da,4n5p,37wk,4dfq,ggdp,xqp5,7zs5,ca74,3s9k,24bc,c7uu,3srb,9n45,3vdd,7h0b,3ka,grq6,er8x,7ya5,br9l,t2tg,11pwb,atez,p2h,cct,o9qy,5d81,3wbv,1nk1x,1qk6,54so,bcc,dnqs,bgqw,bj49,1lgi,4qth,b0ba,b2j,3tpt,36mp,ibrv,5u83,5vr1,qwtn,9euq,6bmg,jr1,3ua,1462n,6mkm,7lyk,51g3,r88i,kwzz,10dj,3tmc,fhih,i5h,f121,6tyz,h9pm,10n10,bc6k,6f54,8c3k,9uzb,3504,4wc,9np3,3hyg,3i1q,73xk,ylto,cioo,kq91,15o5,5be9,y2n3,o0fg,3btz,4il5,49dq,akw6,10pi5,2t2h,4rde,7vn,xi3,nz8i,35ny,dacy,v5kr,c8bb,5a4y,dr7n,i79,9h8s,4grr,ck55,46q2,1ozo,b5r,h9pi,4edz,l6m6,d8ma,mfsp,f39u,4om0,ag9,13t4,8ajr,fqeo,eru3,9and,5062,ys99,4fpo,6ub3,3mde,5t4m,uyp6,d8ij,qzh8,lgi7,2s4j,c7s2,amnm,cjvx,ctlq,6d0l,5i6w,lyho,9gk8,1f4o,a1y3,56k4,4l2t,eeco,485l,7g9t,10cvu,5uzl,3i4w,c3ex,pflp,363y,a7jn,2psb,cbfi,e745,f3rd,8le8,f8vh,bhxt,bvnj,1wx4k,8zce,2id9,17llp,cq5g,zmd3,pafv,5l3h,leyj,ldg,d7js,8sw,3w6z,h0i6,84uv,6mri,9m6g,ijvv,1n4c,bhk0,ik9q,hnl2,9x9y,adnh,8059,24cc,4q9p,13qv,3ypz,4v8u,f3x5,biab,y749,2anz,1a4y,1x47,8x7p,jyxf,9ctf,1bmm,781f,3g4c,6qgn,32dy,29k1,cbq5,igda,1jkw,kmkr,c4yj,sdb,1gjdv,5elx,wun5,n8b7,2m40,8hnd,4qjl,7phf,kfzo,dymf,3e90,6ylt,awbo,20fq,8mxo,gwsl,6ci8,n0xn,14how,c7rt,510r,teqb,ar4q,hvui,75w6,8p3y,cox4,c35o,lnq6,ehzp,zfec,gd9j,i750,90lo,59ss,oe5p,hlrb,1g5x,3zpr,2t8w,4poz,10yu,34u3,9ckz,dfx1,jmz5,yw6,8wtb,f2is,5byd,2o63,8qu4,niyv,3mt8,25vx,vs5,6rlf,fzng,27h2,cs1b,c1,3t6j,c5zw,3vwu,4hzd,1v6qf,21yt,hdl,fb3w,2ur8,88jj,bvp,1oew,1h12,7m8u,efsp,5717,64oh,364o,hbm,sh5u,1ijif,aoo,8vo6,32g3,1ilzd,1z82,h4p5,aoe9,del,3msd,3zi2,cgs0,cxa,q54z,7nho,13vll,5a6a,48ke,6ja9,21u1,btvy,h0wh,39wj,bij,1tqg,38cw,2gfw,1c48,21ty,iu81,5eq2,4rq8,1bxmm,jcw3,8snf,m6x7,2bek,4636,9mj5,bkim,13pcb,406a,1xu4,nik0,4vu7,1hz4,1til,4452,3jzp,99cx,b2l7,p8zc,by13,axp3,1gmqb,f21q,tb7,bgm1,d342,fgvw,ex00,4zte,4kx4,1c4cm,26xv,152zh,377q,1p5q,gm96,8pl1,3fgc,2p6,f1j3,uk0,wge,1ycv,abjb,5jko,c7rs,1cnz,4enn,ex8d,jl7i,30n6,j2nc,1915,na0p,d3e5,essx,f9k8,ex8a,f9as,3gsi,n1m3,2egs,7185,i6hm,vw9,k7hx,2acq,9fjf,9zzs,s3fi,lr8o,3w7e,8ylo,jg1,b7jg,cm4o,1zd3,1tw73,aqcj,94uq,15syj,phe1,fpvt,3eum,8bzg,stk,578w,7kpv,mp89,jiuf,5poo,33fo,bjuw,2oh1,44ux,ga58,o6uw,luik,kjnh,3xu1,a8qa,1cqu,1x84,8td6,3knx,htf,4epd,astt,dq09,l1mi,yx6,esxm,qwuz,8s5n,o86w,8gaq,f61l,6eoa,3lms,y0e,akgg,odgq,5jh9,2tde,15d76,9pry,75zy,9c2e,a043,93sn,9vzh,cek2,99h,icgi,5yj5,1pjw,1c37,2mun,57pi,g7p8,vfmv,lahd,1wwx,86ft,pcas,e7jx,1v8x,6zys,3piv,10j,48p8,anm8,2bqo,5ujw,3pdf,16jgp,am0g,j97s,475f,70np,2roc,m9x8,5491,4652,1yvx,8tgw,101hc,1uv2,3ugq,72da,1bqz,hkas,ev9s,6575,6et2,4ak,2ouk,vrgn,xvlk,ykua,35g5,3tsk,gqhy,cjpz,18wrh,am9l,3gkz,b3qr,5mq8,4rgz,h38v,lm7l,1w7q,4vkj,l2a7,80lv,eec,aelr,fvrx,k3w,ixtk,5y01,cz59,383p,8291,472c,axvj,43jm,2o8o,8itf,8aec,38pi,z8qj,9xvj,5tc3,3fvn,b2ae,3jpq,bxut,3xm1,179d7,qd0,9biw,1xtb,d54,13e7a,55m8,44d4,g3n4,8ssg,8ni8,66wg,819,4xxb,de7k,5e9j,tsy,x9dj,8mhi,c0z5,5c7a,k1rd,uehv,f3bh,i9zf,2smw,aw6u,6x9a,l83,v4ce,9ba3,o4m1,3yl,3fuf,by3u,4vzr,bvze,1zf8,iuw9,j4a8,prse,8gs0,4vfb,dgga,7768,ols4,5lw,hjhm,dwou,1h7m,ifjm,15fz,6a7c,14f4o,2ftn,9ht4,d8i6,cbg,lvbd,xof3,batx,lyf,83ev,120vh,ct6r,517o,mzmd,11dl,7qke,ub02,eif9,6e6r,pd4o,chbn,5p6r,j9nk,r1gi,kazs,1dc4,dd9o,8z3b,c83c,fb63,9ddy,jrcb,dzcq,rr4b,5cx9,yyc,1b7xw,1sfk,4qo3,4q58,lhfu,u8v2,26zm,dvaq,28xl,9m4,696w,8ojp,4frb,3m95,1dov9,4548,4fzo,5el9,5d45,3yz5,pqp,2gr5,1tru,g1je,y1t0,69ng,86kx,3tm,k7mr,9zhe,7lvc,s2e,7546,anj9,bui9,3369,6fqh,ae7h,f9wf,5nau,3s04,g4wp,9os4,4vft,hdjv,iaib,1oqot,jebz,7nvx,3ce4,jqst,ebr,7b9b,n2v2,1x3h,1j89u,6mq,1wcx,65q6,bt0k,1r4b,1pr7,lnyr,1kisv,y6zg,hvy8,61tt,9buu,61ss,ppyl,opp,17p4,t56w,9hw0,5ijh,d7fv,ag9i,1kdj,e7yk,8azr,7hfl,1k1u,betm,bmhq,f0o,ey1,718l,4thp,1m7c,8jps,3my1,mzwi,dsza,67j9,jgxp,9z05,cytg,1zpm,d2he,dqrs,rff5,5qu8,64bk,7cgg,hbp1,d1z5,irep,usca,dfgs,96gb,252sz,4nvp,40du,fk83,2b1p,elyf,wiyc,1z3l,16lhi,kxcr,25da,23vb,cssb,zae,ag8u,18j8,9b7j,9263,924c,fwo0,eyar,7ill,31c6,eu5a,49w2,yvpt,7sy9,2nhz,3ukj,ridb,z3v,i1i,7f24,db9,bxjj,dyq,bg9i,12xx,o8kw,vdt9,2wv9,1v6va,bhhb,akdc,2y6v,40mh,8n6x,uj4,dzvg,1pur,14g3d,33jk,2avv,3jj2,5p6m,enaf,bcta,5rk2,64q1,5r73,3cjt,8o4p,73uo,qvl,3u7w,6xl2,3if2,iur0,22fb,1n9u,1qlo0,1w3,nbeg,3szm,30ay,le7d,bgj0,rcxi,ekll,ot9j,iul8,67bu,pf0z,a4r,f4n,412j,mayx,11zs,8cbd,qlaj,4o76,y6mc,6af9,9n64,rboc,nq3c,1o5zc,af4i,5rg,1en8c,fe7n,1aq7,6bxw,xx5w,auc9,2pyu,p01w,2agw,7a1q,1mpu,b5tg,1mz2,56r,1rkm,k8jz,3wxj,4g2o,casw,cf2s,5ov8,8cd0,kyni,1phx,eq21,30am,61dv,cty,2owo,igbt,n7y2,ihar,bqnc,9tig,4hwk,1amt,41zx,1mny,nvqd,8xs9,a3na,93lf,1iwm,4amu,3b54,obu,1rfxu,b3k,lroq,2wlw,24if,1ph5,a4vo,1poi,8gdz,6b67,c90x,6p4d,5qjx,9stc,1c8b4,e6dh,3qdw,6irr,bxam,nwpq,drcl,9920,1e4x,w4,2snh,gijd,j2o,a5g1,iwxk,1vpa,14sww,bv5g,ch32,3w6y,1oeq,d6il,7vm9,5w1b,gr2q,58wl,2gq9,3ftc,eh15,1kdiq,1bh3,f2au,tq41,xy4n,1c5e8,10dn,10qm8,9em4,7si6,19gg,pf3f,3bq7,aa2j,91wj,d92o,2evj,5uqa,3m8z,2zl7,ysfb,nuo,jwoo,2pug,9b6s,6v2v,10mgp,jfq8,cjn9,ady2,v6lh,vtz,igdb,1j7l,m8s5,8dff,a7zb,4zo5,ukw,9742,7dl8,fsua,auzs,hm5,2i1y,1du9,wa61,rela,d52m,5nt2,8l4m,9rw6,1egrx,4nfx,dzsg,irl1,ieqm,1iow,9v8,edf5,kirk,6674,xqm,2q8f,9kw7,fi8y,9b2c,pc31,in0r,36um,743u,1s80,12t4g,c086,u6qx,oma9,463c,90b4,2b0,6id9,1e01d,4qws,3ssj,7dqx,kwdj,4ntb,1qbfd,6voh,yyh,itm3,mzm,hiq0,100v,5t5b,bqe4,3kp3,bc4o,7rc1,dcmk,c6jo,69q4,woez,99c0,9r38,sxes,4hwc,85o6,1lzd,cp6o,1x8f,vla,fhi3,siod,8fs5,ivg9,2dle,7qnt,d4c9,44tp,jeat,kwn,9kqh,6z9s,32oq,tkit,88kg,2d5t,dx2,3y0v,7aob,7i26,2flk,ld2w,wd3,csd6,56wi,4h1,p4j9,gigv,atdl,ylu,1gs0,nf16,d9py,5bck,16gof,84v2,2g50,x6k,atl0,91rm,i33z,8q0c,dosb,g2lr,7sgi,2tmd,cg0w,pq3p,wp7q,5fo,oavi,ithk,d6d7,qkw,26ke,hg3z,1zff,c78l,1xa0,2kc6,e6o5,1a724,379x,2all,13d8,bd4,ewm7,efyt,eqfu,280d,2cwg,68el,cz9v,9x1b,1omj,k33m,dplb,48a5,6dbc,8mue,2a6f,ekwr,bxqb,it2y,23po,278q,3d90,1a9y,d4h5,fs4k,cmr6,9b7c,85ru,dtce,izwi,eo,ad76,aux1,2ubu,1dc3,4o3r,1vxa,u0cl,k1qc,fd4q,qrcy,1tnt,aths,eybm,j8ml,fuhb,rbp6,aczb,o547,1ds0x,oqja,2trt,lwv9,3gts,9num,117x,m889,9rnx,3b5f,dfxi,478a,9s73,12ki,65ub,ri4w,4jgv,4vcx,jr4e,jkhp,nhcp,bqet,4u2p,24ka,dins,d19n,jh2i,gjza,ew7,2ph8,320m,3a7g,q3gc,asga,1lfq,1j5jr,o8j2,csoi,balv,fo2q,4adk,147tv,aast,4lp7,bu1p,14xvr,vqg,mlnp,gq6e,56ss,e2ow,1b1gd,xw4,110f,98xv,59gd,3ksm,6bad,9jwz,2v9a,g8c3,a0ga,nq8r,50jb,5quo,ghr,e9vq,c3lw,630k,pyxv,3w55,t5k,z6p,dzur,1onyc,txi9,48ii,em56,soeg,70qn,giwi,85ip,nja,8euc,doyq,fbk0,es3b,2y4s,15hif,4vbt,b0ju,8q6,99gm,5g16,d70l,2azk,8395,apia,b6sv,bxhw,icdi,d5xz,167s,7zq0,3tzt,1qjp,8btx,t36,6u6o,4h9x,o2fy,1078y,jjrt,1pf6,18b,9do9,61o2,d3zh,b8fw,b5g6,9frm,h0v1,7d7o,w8gc,6axk,gfuo,2j30,1sv4,az1,sp3x,4xhm,1m97,lcc3,adj1,k452,2jjb,26t3,bfjn,4b8u,52kb,h8dh,3c4l,4jn9,6aid,sgoe,qi6,ppwc,6dyj,41sr,ahoh,o4y9,6jjg,1x5i,jmyd,8n60,5b7,9knk,i2px,4phy,eegn,20as,9ypk,g5rt,ivid,moud,i4f6,9mz1,kpjm,844q,r9,dhvm,o6sm,9qmt,6o3p,5wj,79e,eold,2w9h,5mvb,6pba,dwmn,7sus,3dcd,rqjl,2mjs,o8y,pd4f,2x9s,2jo3,v7mn,a86k,2xu1,uvfu,5sme,fr67,2dr9,1gi0,zru,4j2j,9vus,h8z1,ef12,90ks,cgvr,3t9h,djjw,1pf4w,grxe,l3sf,i0uw,4yxl,7nxo,5usq,ie54,o74e,xl91,9jnd,5z96,14ssq,96sg,zcs0,mv1g,474c,indm,2eh3,b823,27e0,awv9,6htz,jvo,1ui5,ou38,8gh2,x8o,5n9t,1c6jq,2e4,1y05k,jw7x,or94,8z4i,clga,ob3a,1r5y,68uo,1jwc,2vx2,23o5,4pwe,1385,pil,5i5n,b30c,aw4p,7izj,4f93,102vf,bzg,wvfm,7ws7,37,4tmw,44k,8tdw,vlo,88od,pfbh,6dwf,1x16,2bk5,sht,5079,l710,8q5a,5d6a,2gxe,70k4,2ux,cxyc,72xx,2rjs,cwt5,qtcs,7vbm,6bc,lfu3,5kl4,mh1z,qzga,2ihj,6zni,9zj3,63s,26v9,5tp6,92ts,2q0j,38y7,d7m5,3wh0,hj7i,jlwy,231z,c48a,67f7,17ar,14lvu,2yx,5mlj,6glz,d9i0,f3u6,j4m2,6xh6,hwa5,o7cz,igvf,how0,kl3t,iw3,2416,3lv8,crzx,10b97,kqc,1wfm,3zrj,kfn2,1abb,f6u,15l2t,31h6,359j,m9ai,4dpu,2ymq,45g4,6xjr,6m5b,4p11,9pmt,1b0t,i9a7,fzax,7xje,17hm,g8ly,9ue8,7d8f,xfj4,6ql6,1ro56,avl,fy05,zsr,91fq,ryu6,9s0j,k4g3,2193,tztn,fa4,6w4e,8tle,bezo,4isf,3k11,gm7v,7c8c,s46,2c3s,ivf1,6574,9kdx,56xx,3z38,3xcb,70x7,3fg5,81os,d1v4,f5us,s6yf,8qnq,k3si,6phg,3h9o,171v,lf8g,x5n,48fa,4hir,8lpt,18o1,134a,5tgm,19m5c,ewzb,84sp,e0lx,7vv3,260f,8195,c64,1m50,38d0,7tru,2cv1,ep92,g6m1,6kc2,l14v,n4ft,z84,9l7a,cn88,5yao,of61,c485,1mqb,dpar,1i5p,7gpd,7cs,1grla,mcng,7opy,5uni,zza,kcy1,5ik1,nzcs,23nf,2fm6,9ula,5txf,cczc,8j1v,3ssl,2pok,54eg,41gb,d1a,539z,7kan,lq0,17qf,ytg6,6h0m,2gvq,27e,mup,al09,cmv8,81j4,5l42,n7is,133jt,40gn,4p6i,cd5l,6s7g,facf,6xrs,fsw7,4wjg,ewlm,hgjs,qzqk,1n2f,k85l,57z0,ggxb,b5un,7exb,d22r,1sm4,hgmu,34go,5bjk,sz2,1g6s,gsc,2p1z,7cye,7k75,ivt,zupw,f79j,jygp,1io9,d87u,o41r,cu5n,4onc,nqk8,bx8c,7oa2,5cdv,kg0j,9st1,lttd,gcb,9bbp,8f63,448p,jbmf,4w2,3sbk,1du6t,3sqa,pmec,57te,126of,scct,3ja3,2qnz,3l3n,6vfe,lltc,60tw,4ghs,16jx,3jzf,6n4o,lpxp,2agr,fl6r,4jq4,36nn,53pg,bc47,8l9e,avl7,8ngg,3sv6,aa0f,dg4d,xce,aui1,nzq,cinj,ucg3,gg1x,k31a,a1m9,4978,4q9h,41gj,82hh,1d63k,37aj,1w97,nm2f,5ojx,5ye5,hnna,5ifd,h0vm,6gmq,pu1,7t30,13d6k,m1gn,t5u,ss6h,fyir,lcsy,ewn6,oaym,wwm3,9chf,1n0w,187i,51x6,4dvq,tdo,mfi,y56,qqzq,4p20,jy80,tlow,6y93,899l,15e6d,1lwe,8fxt,3nmj,7k2i,7cx6,ify0,xc6d,71te,t1lu,ijsn,a2kn,1w2,4p88,ttsm,15dl,1mlva,5abe,4wlt,zkw,4itz,gb3p,6ei8,he0t,99sn,7fcd,13pst,ndo,qznm,pguh,kq90,5jqd,nick,xa6,2gma,ooyp,9vq9,7dx9,dafx,17o5a,434j,9qqr,3cx8,58e9,h4ie,wuv,88ve,5md,7dvs,c3wo,bz2k,5qnt,1s5x,cioy,8c2f,aeme,lyvy,vk5,42nm,bp72,zoeu,i8on,tpl,2y2b,2x8i,j9s,3kn3,1pj6,2scu,8bs,2hl9,3g1b,kw2,t66m,lkro,4xvr,4c7v,7is,8a3,tpkc,a1q2,3saa,2hvt,1l2,sfy4,eb5q,jm0r,2bwl,9jbk,588o,inbx,3rcb,yqi,ixd2,ylb,2o1k,2enc,g2fi,gubf,duw3,6hdx,2vjo,azru,bwsk,enjf,7qyj,3k1g,1ff8p,qe5k,8utp,4ux1,2wtw,1i3wk,m5sl,8lk,3nxy,6kko,wgvz,jdux,fo7w,gtrf,hiqu,tg9,cqvk,essd,14vn,1vnq,eql3,7g13,5h7o,gmqq,fn4,74w3,y6v,44ue,1fcv,51ra,cefp,1kee,g0p4,n4w7,39dl,8w8h,dc9,2uor,1guz,buwg,7shl,2r3s,b2m5,1cbr,czk2,3gkx,g55c,56cz,8uqx,25b6,13brg,2h34,8iz,14kfb,ghv4,z4xz,1ti7,1pos,7qs4,1b5mr,h8z7,1mzm8,ed2m,76l6,1wn1,igrq,2dkk,21b,4tu7,c4o0,1rc4,7qlo,1d0qs,ph1p,4x87,dp1w,csv4,u9a,of9d,gep8,y3d,w2xr,swsr,b7ph,knh7,23hk,niqs,1741t,ckdz,g8m2,kfce,fil3,1wrv,31p5,46b9,3fv,qin,ccmb,bdfx,b3co,87p4,tn7r,3efj,4jqc,1q2g,8dja,6ivc,8xzu,d462,dt1g,4n6u,h2n6,a68r,mq02,4m70,4dk9,1ag5,7mu7,bh1w,2cs2,7ft2,4375,6tx2,4clg,aqty,78fo,15dwp,18h7,ajev,3w6j,knx0,6l6b,wrh,6ll3,65eh,hvg4,9tmz,ftai,4n2p,dpra,7s7g,6a5z,1ai1,3702,ge7p,429k,k9se,8fqm,nk99,h6k2,9560,1ea1,9iaq,xs66,q3zo,jo2n,61wq,dr1k,5xcm,cljd,m4gy,6j7c,d7ba,l9y9,9cw6,bysq,33xz,169vo,hzpc,1fs0r,2q0,1c5a,8sw0,23qg,7qic,6t2b,dn2t,1aa3,66yu,ge87,13v3t,3xh2,3xmd,59r9,kcqn,6ses,fcfo,2nu5,23a2,tqj,2pnq,64zx,3kg4,ko19,1d89,6tcv,t2b3,6f77,c08u,204g,kl,9a2a,yyc,2y0t,xqvl,54lv,as9r,2x5u,dnbj,16jb,6t2g,1hz7,mad,rkjk,cwtt,4k3t,15c0f,tbb4,xeln,dnvn,8tio,cjmw,d8ej,z5i7,cm8l,1jm0,9bgt,4anh,vmjj,aygw,aij,1a3i,6bbv,4nw9,2c3i,ieuy,wqu,7r08,ko9q,i8d9,9s7h,10sl,35co,8p24,p0o,988u,cugz,cubp,1haq,835q,ffgy,m2it,a73t,9zca,gsxk,ghh2,8jt8,9vpo,6ek7,g3kh,ck7r,z3i,1eja,dt4h,i048,9mp7,cgrw,1o2m,mjqp,58hj,3vum,4g1y,n4g8,9t7q,6nix,2aco,1rnj,1ag0a,1bm1,15kqf,3zas,iotn,ksag,36zf,4nto,2ixd,1c2t,diki,g3od,4gau,17og,32uk,jgg8,pxwg,2fu3,exbg,3hju,12zuo,60bi,igfw,15ypi,68i8,h204,8esk,61sa,68p,d6n8,74it,14tx,aoiz,1xz4,18qx4,9beo,3it0,36sh,1ko,nzfy,dmas,j3df,q3sp,4d41,7fwd,vcjf,81or,7hnu,w3ns,gqc6,kr1a,3it2,cevc,4v17,9096,3gn9,12j7l,4q3j,pjmq,4xrx,326z,4zjf,1fmk,8h9k,8cl2,7byf,5cvf,6aqe,k4cq,5dz7,esbp,fvg1,tjg,6dec,4wbq,j7jx,36wr,qj5,6gbc,6qfd,763g,3528,yn7,eu78,5a4p,4z53,8jzh,22k2,suaj,ew69,qlyq,1fox4,1h8a,adcs,73e1,5kqf,j363,60jb,dte3,k70s,zmof,e2yl,4o3,l0ku,8ti8,2j65,12ds,ko5h,1l4q,2n1o,4rq7,7gum,7u86,3yew,8oec,354y,47j,eyi,3gpp,kx8b,17c4t,avew,314v,8h4y,6zj,74uj,hv9q,hrwi,67pj,lsxl,2a7v,19n9,qau,2fiu,2wt5,2sr3,w5un,6obl,ar4,3sdr,d8hx,3l1j,2onf,1okd,1pob,6as5,341a,16d5,1i20v,hg4p,nqnr,3bni,4w7e,227u,1x39,8gtr,gfyg,cg6f,enc8,d7ac,r6lo,6nru,pguf,8941,gmq6,27j8,f4v0,ua66,23rl,2cmy,b5fi,hfrp,p07b,pcdg,49kg,7fsq,acvw,m2hz,1jm5,4uns,1qwsv,l13w,3qus,g2ay,mhua,1hq,c39h,2gn9,ky83,63hh,5dr1,gvve,g83x,h4d4,aieo,12pvs,4cqs,48uy,cxs3,269v,pewt,1265l,8nuz,5lw,7nbz,74l8,7ysm,bsd1,p6tb,12lm,201n,dvh,n9zg,3pxv,5rki,412c,7jf7,rg8,27d,garz,odo2,4rpu,4oim,lfdi,f81y,j6px,40af,tsbl,roa,w89s,c3s1,hp8k,mu74,ei7r,8608,mhb,bjt,lpac,lqr6,m37c,anz4,df4b,1tjo,hil,2rw1,kuwb,iyqc,a3yj,2xhu,glfe,mfhx,eif,b5n9,5ugz,3m85,ie6c,64o,5w3y,ccnc,5fpi,304g,494m,26on,fx8x,50tl,765i,31ne,65he,si6m,loue,3nwo,fm2y,6kgy,lq0,tgep,e3l5,6ami,57sl,4mt5,lta1,4m5u,fsf8,6lm,4lo2,10pr,9c40,1we0f,1ykl,6kqj,j29y,2w87,5v0f,71f9,9d14,6wzb,3sk1,6jn,68q1,4hkn,2ldt,8j7g,o22j,jq0z,fh4y,1532l,ycni,4bub,hmn,fxux,ft2q,xka,6reh,3wa8,6l8,kf67,o9bu,dq59,1dw6e,29hl,bkhs,23om,mo2l,wkmv,9vv5,6s76,1bst,u1q,729t,132ci,7z1t,jt4c,5l8u,6v4o,bqww,1maq,5f1n,gupr,28e,e38e,3akl,3a0b,15bx,bcya,652c,35yz,1x1b,c5um,a65v,8y6v,eukw,1k9x,2sd5,cxj,12vp4,d69n,v6j,3zbq,f2fq,jash,4tke,bkds,8ft,4yw6,2gzw,4ur6,2izp,5e9v,9k82,at57,7zwj,kkzd,56fl,ae1g,hzg3,27n,2tue,dztx,6jr1,i83v,19p6,djrk,j06t,2fx3,692f,302f,9ac8,15n06,u1b,c2qh,4qks,3o95,8pp4,1wim,2wj7,4mv,oohl,7tkd,mzb9,3owr,9w60,8l4e,asi3,ndk8,a3wk,8qo2,izp5,vpf,4kw6,a46,d9rg,kpq,bykk,qr2,895f,q608,8wmh,18sx,6hw4,xw5c,5fyu,21o4,kfgv,hf44,447,2yib,68pd,egta,csot,5c3l,5gln,nfqf,ikj4,71wk,mih,14z0,wfzx,nsht,1yhj,q78v,73qr,1pjq,ok03,7irk,gjm2,kp88,906f,636v,vpy1,joyf,fnxw,1o1p4,89cl,7fio,3p8u,25qy,42i9,134c,bisd,5lax,8egb,60sj,6rtr,3cpp,5o70,qfl9,3sn3,8bv6,3qgu,7bux,6tsf,1s15,54kc,5n6u,1jny,1y4g,9n67,awq4,4vfv,17nq0,1y49,dj19,1dhy,8tm5,a010,cy9l,dtt1,2lsm,1q42,u0qo,312f,80qs,fxge,oezs,2vsc,6hb4,u7os,4u1j,128i,juna,inu6,9q5l,8hv4,b5kq,2whw,ugtb,t1sj,ktkz,1haw,9ppv,1apek,2f5k,3w5u,5ci5,c6oa,81tf,3p98,115zu,b069,rwm,8ehp,ejch,bkfy,bc8k,7qu3,11ew,delx,8fr2,95uo,3sqy,7ejg,5lgw,4mz6,323d,bpi1,vmyg,hp8d,4sqr,bgf,gnb,8eje,6ugz,ayyg,6m7b,47v6,a5q,83vf,1c4i4,dje6,16g0,9ga5,3tbu,gu9q,6655,53c1,hjgn,q8lj,f0sc,80vw,py0y,b6ij,sj86,1r4c,cg4p,6oht,3ozb,70ne,3bba,fpii,ys8q,qra,1fybu,7cwx,di6h,119kk,3gda,dn1s,p1n6,15rc,f428,ax8f,1r8f,49o7,ajo,y0g,luvi,6t8d,5x2a,qagu,69hw,h33q,3ext,hju9,t2de,one,15ese,d9d,l41h,7uov,1cs5l,v3a7,cxwj,22jd,8l1z,1kqs,1pe2q,n6p1,qgvy,scf2,4ih0,8g2t,dfaz,csq,5xab,5hjs,b0tw,2e56,6mz5,6lk0,8hit,be4p,ax1h,c5j3,9eqd,o46,4t1w,3csq,4vcq,efzx,rk9,b63j,4vgz,6e0t,2wsr,gdem,cou7,4mq1,n6ad,4l88,oem3,m0j,1kgk,2150,8eas,1aht,bc6z,xelb,1bky,mitq,ggpk,6gpp,21vr,ajln,2xs6,r6x6,5r00,3cy6,q7i5,6o7n,ba86,9r38,745j,mex,io4n,2g75,dmmj,ebpd,m2hq,1eiz,f93a,6bj,gufp,f0u9,2zcy,kokj,7ln4,154xc,1mct,16a7,keu5,apt3,bjz4,h3bh,jyx0,a91a,8bh9,jfan,uqp,asal,41ku,430m,2j26,3cq2,35lj,2lmz,lju4,7q30,1rv8o,6ula,3joh,17b7,4x95,q0o,co5s,dkum,1fgws,1mtq,xl3n,c545,7rld,166j,1807k,5pd0,ji9f,pi9e,wruw,57fz,anjw,1hc68,9vnl,elg7,7a36,4g2a,3z2h,40e5,1auo,o41n,8fo,138hw,86s2,a64w,9f7h,lrzl,apes,jhxo,9e4e,cm5l,9evc,5393,eb7c,64iw,1nje,kqb6,azg5,d2x,4izf,gir2,qge,9jnj,h1ze,6xgf,1cyy2,3m12,dfs,bbd4,1n3n,7j4k,9nwl,2gpk,8gp2,a6ov,yuzu,31mq,r2d0,b9od,usnp,ajp,uemk,2wnx,81s4,nqv,mgvz,e6d2,3661,d8zx,bqol,zdu,9pdb,wbz,5uv8,94zu,bt0n,j7tl,94ey,68mb,7aa8,8hiu,z36f,3p8n,jtoh,1rc5,hm39,ke5t,6wew,49dm,9izu,5mu,du06,hdyu,7uri,1p8e9,6qjd,7asn,z2qp,4qdi,1rif,52ym,e80,7rtc,1zoi,k4qo,5v2z,w97p,2n2c,afj4,1tbf,io4s,3cho,1pxw,d8s,oj93,8y51,98ta,43yt,gpsj,p8kc,5erq,7rm3,hkf6,f0rt,vkna,38c4,ekic,w92r,9mim,28ns,77xs,b5mr,8zsw,3bjx,95tn,90xb,8wkj,56hu,a473,3oqe,r8sq,9nru,1lwz,38m,bffm,668k,nse,2khw,d9r,zpw,40ow,c13,65n,56i6,9eaw,xsjm,xibp,89ma,nfoc,kqje,e97z,2856,50zu,p9xc,d6nk,30tq,9oio,9q7u,5n2d,71o7,79a,dgqn,7id0,17c7,8tu4,ag4y,1dtn3,b1d7,dztw,6l80,9h2,3dmz,3kle,7wtb,nuqi,jdql,1nf5,qwl,9tey,5lyx,3eux,6zxg,o660,6idz,2nvk,ioy,jwzj,3hus,1uem,9hd0,5xx5,qa2b,5q0t,9zae,54dz,38kj,dys1,qhp,2pcu,bfvt,1deh,ika,qf2m,llxv,dukn,97bq,56zw,g8gu,qd9,kfmt,9cs0,3du5,3gmk,938f,4qv6,jwd9,455t,9x5n,1snie,e4oh,i8co,cbyl,dyjq,ppcp,2jyv,cl8y,rucz,sfje,1mea,3d5p,4zm5,it9p,9pjw,mx6a,20e,17hd3,f31n,62l0,2m1d,8wt1,69c,1zmt,o1ms,2sty,7v5b,hxbg,5j9u,23za,f3vj,vwtm,6og8,27h5,5bl8,2ctt,9akc,23e6,htgh,12um9,ch3a,tesb,ee1,42ht,1641,2wvh,6ug5,krut,5p8j,cbt4,3qfw,63t,mwq2,6uou,4ele,2o02,rm4a,volq,mumf,1oem,3f4p,bjvp,5fnn,dyk6,11wau,56ib,54s4,7um8,t0fw,cdl4,3e5y,m9v,6yv7,2pcz,4z2v,8icr,obvj,2cyy,b6ba,4aw7,1p7q,8s6,cdun,cn5a,8mgg,7pnh,5u5i,14dl4,g0v1,3df3,3rnf,k5ci,cu8w,xgvr,109jt,xv1t,b6wj,aycj,668a,af2i,bp5c,3ffw,2ayr,seeq,6ueh,oyn4,6ll4,xjk,mwmj,ag38,xnl,9ohj,5f8o,q088,1btn5,gisc,31u4,kyxg,1gci,15rkf,bynu,81oy,69v7,8his,8ipi,4j26,9c4p,7uj5,kj94,litw,3qvq,4lqw,x6gg,7vsi,mrbl,dyvm,5226,fcle,cznr,udeq,fj52,5ixa,612,9k6n,mwx5,gt43,4cpv,l6ps,1bzbg,176jy,dpv8,e4p,2k7h,kxp,dtce,1aclu,9neq,sk91,hdnq,8m3,52bf,141,1aymp,cmb6,13qg,fglf,5bf7,9fp8,s3oy,tnbn,8d5,cfew,4i0o,6m95,7j7,5drs,c11b,533v,932m,exj5,6m70,1t2p,55v6,8ty9,2nlr,khzw,a1if,8ii6,sqf2,m5yh,gf4,a5ex,aeka,lgkl,52kl,7mht,6oc8,iinx,3qek,8g05,gcr8,aag5,jwot,14jq,7aco,d8ta,g42b,29fm,13be,ctb,svgs,163q,2bqr,sac,6t66,6das,rgln,oddz,205q,29dr,39pi,6rs6,auuv,a0y5,5py,1jvl,7qbk,38pk,g5ma,o9w2,1h4k,5kot,3ptq,5g3d,5kuo,4268,gsl,sbi,873c,a0cr,hbhw,tu2,adwd,7ncg,z3n,8e82,fo2n,5j69,7alu,fpl,7umf,l9x6,bx09,sm66,jcen,ojr7,vv8m,31q0,hblw,263m,9oab,72nf,7k8a,2h8q,bz6i,4ext,dwbb,7av0,8gf,55pt,hpx4,5lgz,uq4,1fdx,955a,3su3,5sjy,2kuc,1l4j,aw0r,8byk,kpim,ybqq,1rwg,1btga,2sb,e9hh,crgg,6y07,fs3m,479s,bgrl,2eby,32zm,9i2e,446n,6ed2,ksix,44wo,6fpv,7jxa';
 let BOOKSET=null;
@@ -192,7 +221,7 @@ function sfBoot(code,hash,limit){
 function sfInit(){
   if(SF.ready)return SF.ready;
   SF.ready=(async()=>{
-    const msg=t=>{const e=$('#amsg');if(e&&vis())e.textContent=t};
+    const msg=t=>{const e=$('#amsg');if(e&&vis())e.textContent=t;appFeedback(t,/Não consegui|Não foi possível/.test(t)?'bad':'busy')};
     msg('Carregando o Stockfish 17 (cerca de 7 MB, só na primeira vez)…');
     for(const u of SF17){
       if(SF.w)break;
@@ -398,6 +427,7 @@ function renderList(){
 function updateCur(){const l=$('#gcur');if(l){const x=A.i/(A.f.length-1||1)*400;l.setAttribute('x1',x);l.setAttribute('x2',x)}}
 async function review(){
   const a=A;if(a.h.length<1){$('#amsg').textContent='Carregue uma partida primeiro.';return}
+  appFeedback(IS_EN?'Starting analysis…':'Iniciando análise…','busy',0);
   if(a.done){a.E=[];a.P=[];a.C=[];a.done=false}else a.C=[];
   $('#rbtn').disabled=true;$('#spd').disabled=true;$('#prog').style.display='block';$('#pbar').style.width='0';
   const end=()=>{$('#rbtn').disabled=false;$('#spd').disabled=false};
@@ -406,12 +436,14 @@ async function review(){
     await getE(i);
     $('#pbar').style.width=((i+1)/a.f.length*100)+'%';
     $('#amsg').textContent=`Analisando posição ${i+1} de ${a.f.length}…`;
+    appFeedback($('#amsg').textContent,'busy',(i+1)/a.f.length);
   }
   end();
   if(A!==a)return;
   if(!a.E.some(Boolean)){$('#amsg').textContent='Não foi possível carregar o Stockfish. Verifique a conexão com a internet e tente de novo.';$('#prog').style.display='none';return}
   a.done=true;$('#prog').style.display='none';$('#rbtn').textContent='Reanalisar';
   $('#amsg').textContent=`Revisão concluída com o ${sfName()}, profundidade ${DEPTH[SF.name][+$('#spd').value]||'?'}. Clique nos lances ou no gráfico para navegar.`;
+  appFeedback($('#amsg').textContent,'ok');
   renderReview();renderList();paint();
   saveReview(a);
 }
@@ -713,6 +745,7 @@ function normChc(g,a){
 const ymOfUrl=u=>{const m=/(\d{4})\/(\d{2})$/.exec(u);return m?+m[1]*12+ +m[2]:0};
 const ymOf=t=>{const d=new Date(t);return d.getUTCFullYear()*12+d.getUTCMonth()+1};
 function setSync(t,f){
+  appFeedback(t,'busy',f);
   if(P.qa){ // análise de pendentes: o progresso aparece no próprio card de Qualidade de jogo
     if(P.cancel)t='Parando…';P.qa.t=t;if(f!=null)P.qa.f=f;
     const e=$('#qa-st');if(e)e.textContent=t;const b=$('#qa-fill');if(b&&f!=null)b.style.width=Math.round(f*100)+'%';return;
@@ -777,6 +810,7 @@ async function runSync(mode,limit){
     P.cancel?{t:`Interrompido. ${found.length} partidas novas salvas.`,c:'mut'}:
     {t:found.length?`${found.length} ${found.length===1?'partida nova salva':'partidas novas salvas'}.`:'Tudo em dia: nenhuma partida nova.',c:'ok'};
   P.busy=false;P.cancel=false;$('#pf-sync').hidden=true;renderAll();
+  appFeedback(P.note.t,P.note.c==='bad'?'bad':P.note.c==='ok'?'ok':'mut');
 }
 
 /* ---------- contas ---------- */
@@ -1322,6 +1356,7 @@ async function batchAnalyze(){
   }
   P.qnote={t:(P.cancel?'Interrompido. ':'Pronto! ')+`${done} ${done===1?'partida analisada':'partidas analisadas'}${done?' e salvas':''}.`,c:done?'ok':'mut'};
   P.qa=null;P.busy=false;P.cancel=false;renderAll();
+  appFeedback(P.qnote.t,P.qnote.c==='ok'?'ok':'mut');
 }
 function openGame(id,ply){
   const g=P.games.find(x=>x.id===id);if(!g)return;
@@ -1749,6 +1784,7 @@ async function loadPuzzleCatalog(){
   catch(error){Z.catalogPromise=null;throw error}
 }
 function focusPuzzleBoard(){
+  if(!PREFERENCES.focus)return;
   const board=$('#pb');
   if(!board||!$('#problemas').classList.contains('on'))return;
   const square=board.querySelector('.sq[tabindex="0"]');
@@ -1830,7 +1866,7 @@ async function resetPz(){
   const all=[...Z.db.values()];all.forEach(p=>{p.st='new';p.tries=0;p.at=0});
   try{await dbPut('puzzles',all)}catch(e){}
   Z.wp=null;Z.wpHist=[];Z.mode='new';
-  try{profileSet('gb.woodpecker','null');profileSet('gb.woodpeckerhist','[]')}catch(e){}
+  try{profileSet('gb.parrot','null');profileSet('gb.parrothist','[]');profileSet('gb.woodpecker','null');profileSet('gb.woodpeckerhist','[]')}catch(e){}
   renderTrainingPack();
   zStats();
 }
@@ -2248,7 +2284,21 @@ const TR={"Início":"Home","Perfil":"Profile","Seguindo":"Following","Análise":
 "A conta Gambito e a sincronização na nuvem ainda não estão disponíveis. Suas partidas e seu progresso continuam salvos neste navegador.":"Gambito accounts and cloud sync are not available yet. Your games and progress are still saved in this browser.",
 "Resolva alguns problemas para ver aqui sua taxa de acerto, tempo, sequências, desempenho por categoria e histórico.":"Solve a few puzzles to see your success rate, time, streaks, category performance and history here.",
 "Sem problemas com rating registrado.":"No puzzles with a recorded rating.",
-"Treinar problemas":"Train puzzles"};
+"Treinar problemas":"Train puzzles",
+"Método Parrot":"Parrot method","Aprenda por repetição. Repita o mesmo pacote e reduza seu tempo.":"Learn by repetition. Repeat the same pack and reduce your time.",
+"Escolher opções do pacote":"Choose pack options","Criar um pacote novo":"Create a new pack","Duração":"Length","25 · curto":"25 · short","50 · médio":"50 · medium","100 · longo":"100 · long",
+"Preparando pacote do dia…":"Preparing daily pack…","Pacote do dia pronto.":"Daily pack ready.","Iniciando análise…":"Starting analysis…",
+"Pacote ativo":"Active pack","Novo pacote":"New pack","Pacote Parrot":"Parrot pack","Criar pacote":"Create pack","Começar pacote":"Start pack","Continuar pacote":"Continue pack","Repetir pacote":"Repeat pack",
+"Quantidade":"Quantity","Nível":"Level","Tema":"Theme","25 problemas":"25 puzzles","50 problemas":"50 puzzles","100 problemas":"100 puzzles",
+"problemas feitos":"puzzles done","acertos":"correct","score atual":"current score","tempo acumulado":"total time","tentativas":"attempts","melhor score":"best score","melhor tempo":"best time",
+"Histórico do método Parrot":"Parrot training history","Pacote concluído":"Pack complete","Criando…":"Creating…","Começar":"Start","Continuar":"Continue",
+"Preferências pessoais":"Personal preferences","Ajuste o app ao seu jeito. Essas opções ficam no seu perfil deste navegador.":"Adjust the app to your liking. These options stay in this browser profile.",
+"Idioma":"Language","Feedback em destaque":"Prominent feedback","Mostrar progresso e confirmações":"Show progress and confirmations","Somente na área atual":"Only in the current area",
+"Foco do tabuleiro":"Board focus","Focar automaticamente":"Focus automatically","Manter onde estou":"Keep my position",
+"Dados pessoais e análise privada":"Personal data and private analysis","Suas partidas e análises ficam neste dispositivo. A nuvem só recebe dados quando você inicia uma sincronização.":"Your games and analysis stay on this device. Cloud sync receives data only when you start it.",
+"Análise exclusiva neste dispositivo":"Exclusive analysis on this device","O Stockfish roda no seu navegador. Seus resultados ficam privados até você escolher sincronizar.":"Stockfish runs in your browser. Your results stay private until you choose to sync.",
+"Mantenha esta aba aberta":"Keep this tab open","A ação precisa de atenção":"The action needs attention","Concluído":"Done","Feedback em destaque ativado.":"Prominent feedback enabled.","Feedback em destaque desativado.":"Prominent feedback disabled.",
+"O tabuleiro será focado automaticamente.":"The board will focus automatically.","O foco do tabuleiro será mantido.":"The board focus will stay where it is."};
 const TRX=[
 [/^Bem-vindo de volta, (.+)\.$/,"Welcome back, $1."],
 [/^Solução: (.*)$/,"Solution: $1"],
@@ -2269,12 +2319,17 @@ const TRX=[
 [/^Lance (\d+)(\.+) · você jogou$/,"Move $1$2 · you played"],
 [/^, a teoria é$/,", theory is"],
 [/^(\d+) treinos · (\d+) erros( · nomes (\d+\/\d+))?$/,m=>m[1]+" sessions · "+m[2]+" mistakes"+(m[4]?" · names "+m[4]:"")]
+,[/^(\d+) problemas? · tentativa (\d+)$/,m=>m[1]+" puzzles · attempt "+m[2]]
+,[/^(.+) · (.+) · tentativa (\d+) · melhor: (\d+)% em (.+)$/,m=>m[1]+" · "+m[2]+" · attempt "+m[3]+" · best: "+m[4]+"% in "+m[5]]
+,[/^Pacote criado\. Comece o treino para registrar tempo e score\.$/,"Pack created. Start training to record time and score."]
+,[/^Pacote concluído: (\d+)% em (.+)\.$/,"Pack complete: $1% in $2."]
+,[/^Pacote concluído! Veja o score e o tempo no cartão acima\.$/,"Pack complete! See your score and time in the card above."]
 ];
 function tr(s){
-  const t=s.trim();if(!t)return s;
+  const raw=String(s),leading=raw.match(/^\s*/)?.[0]||'',trailing=raw.match(/\s*$/)?.[0]||'',t=raw.replace(/\s+/g,' ').trim();if(!t)return raw;
   let o=TR[t];
   if(o===undefined)for(const [re,f] of TRX){const m=re.exec(t);if(m){const r=typeof f==="function"?f(m):t.replace(re,f);if(r!==undefined&&r!==t){o=r;break}}}
-  return o===undefined?s:s.replace(t,()=>o);
+  return o===undefined?raw:leading+o+trailing;
 }
 function trNode(n){
   if(n.nodeType===3){const v=tr(n.nodeValue);if(v!==n.nodeValue)n.nodeValue=v;return}
@@ -2719,27 +2774,29 @@ function repPrint(){
 }
 
 /* =====================================================================
-   Treino Woodpecker: pacotes configuráveis, repetição e evolução de tempo
+   Método Parrot: pacotes configuráveis, repetição e evolução de tempo
    ===================================================================== */
 const WP_LEVELS={mixed:['Qualquer nível',0,9999],beginner:['Iniciante (até 1300)',0,1300],intermediate:['Intermediário (1300–1800)',1300,1800],advanced:['Avançado (1800+)',1800,9999]};
 const WP_THEMES={mix:['Misto',null],mate:['Mate',p=>(p.th||[]).includes('mate')],fork:['Garfo',p=>(p.th||[]).includes('fork')],pin:['Cravada',p=>(p.th||[]).includes('pin')],skewer:['Espeto',p=>(p.th||[]).includes('skewer')],endgame:['Final',p=>(p.th||[]).includes('endgame')],opening:['Abertura',p=>(p.th||[]).includes('opening')],middlegame:['Meio-jogo',p=>(p.th||[]).includes('middlegame')],long:['Problemas longos',p=>(p.th||[]).some(x=>x==='long'||x==='veryLong')]};
-const wpLevelName=k=>WP_LEVELS[k]?.[0]||WP_LEVELS.mixed[0];
-const wpThemeName=k=>WP_THEMES[k]?.[0]||WP_THEMES.mix[0];
+const WP_LEVELS_EN={mixed:'Any level',beginner:'Beginner (up to 1300)',intermediate:'Intermediate (1300–1800)',advanced:'Advanced (1800+)'};
+const WP_THEMES_EN={mix:'Mixed',mate:'Mates',fork:'Forks',pin:'Pins',skewer:'Skewers',endgame:'Endgames',opening:'Openings',middlegame:'Middlegames',long:'Long puzzles'};
+const wpLevelName=k=>IS_EN?(WP_LEVELS_EN[k]||WP_LEVELS_EN.mixed):(WP_LEVELS[k]?.[0]||WP_LEVELS.mixed[0]);
+const wpThemeName=k=>IS_EN?(WP_THEMES_EN[k]||WP_THEMES_EN.mix):(WP_THEMES[k]?.[0]||WP_THEMES.mix[0]);
 function trainingPackSave(){
-  try{profileSet('gb.woodpecker',JSON.stringify(Z.wp));Z.wpErr='';return true}
-  catch(error){console.error('Could not save Woodpecker pack.',error);Z.wpErr='Não foi possível salvar o pacote neste dispositivo.';return false}
+  try{profileSet('gb.parrot',JSON.stringify(Z.wp));Z.wpErr='';return true}
+  catch(error){console.error('Could not save Parrot pack.',error);Z.wpErr='Não foi possível salvar o pacote neste dispositivo.';return false}
 }
 function trainingHistorySave(){
-  try{profileSet('gb.woodpeckerhist',JSON.stringify(Z.wpHist));Z.wpErr='';return true}
-  catch(error){console.error('Could not save Woodpecker history.',error);Z.wpErr='Não foi possível salvar o histórico do pacote.';return false}
+  try{profileSet('gb.parrothist',JSON.stringify(Z.wpHist));Z.wpErr='';return true}
+  catch(error){console.error('Could not save Parrot history.',error);Z.wpErr='Não foi possível salvar o histórico do pacote.';return false}
 }
 function trainingPackLoad(){
   try{
-    const active=JSON.parse(profileGet('gb.woodpecker'));
+    const active=JSON.parse(profileGet('gb.parrot')||profileGet('gb.woodpecker'));
     Z.wp=active&&Array.isArray(active.ids)&&active.ids.length&&active.config?active:null;
   }catch(error){Z.wp=null}
   try{
-    const history=JSON.parse(profileGet('gb.woodpeckerhist'));
+    const history=JSON.parse(profileGet('gb.parrothist')||profileGet('gb.woodpeckerhist'));
     Z.wpHist=Array.isArray(history)?history.filter(x=>x&&x.id&&x.count):[];
   }catch(error){Z.wpHist=[]}
 }
@@ -2759,31 +2816,43 @@ function trainingPackPicks(config){
 }
 async function trainingPackCreate(){
   const count=Number($('#wp-count')?.value||25),level=$('#wp-level')?.value||'mixed',theme=$('#wp-theme')?.value||'mix';
+  const button=$('#wp-create');if(button){button.disabled=true;button.textContent=IS_EN?'Creating…':'Criando…'}
   await Z.ready;
+  appFeedback(IS_EN?'Creating Parrot pack…':'Criando pacote Parrot…','busy');
   try{
     await loadPuzzleCatalog();
     const ids=trainingPackPicks({count,level,theme});
     if(ids.length<count)throw new Error('Not enough puzzles for this package.');
     Z.wp={id:'wp-'+Date.now(),config:{count,level,theme},ids,attempt:1,results:{},startedAt:Date.now(),completedAt:null};
-    trainingPackSave();
+    if(!trainingPackSave())throw new Error('Could not save the package.');
     renderTrainingPack();renderCats();
-    say('Pacote criado. Comece o treino para registrar tempo e score.','ok');
+    say(IS_EN?'Pack created. Start training to record time and score.':'Pacote criado. Comece o treino para registrar tempo e score.','ok');
+    appFeedback(IS_EN?'Parrot pack ready.':'Pacote Parrot pronto.','ok');
   }catch(error){
-    console.error('Could not create Woodpecker pack.',error);
-    Z.wpErr='Não há problemas suficientes para essa combinação. Tente outro nível ou tema.';
+    console.error('Could not create Parrot pack.',error);
+    Z.wpErr=error.message==='Not enough puzzles for this package.'
+      ?(IS_EN?'Not enough puzzles for this combination. Try another level or theme.':'Não há problemas suficientes para essa combinação. Tente outro nível ou tema.')
+      :error.message==='Could not save the package.'
+        ?(IS_EN?'Could not save the pack on this device.':'Não foi possível salvar o pacote neste dispositivo.')
+        :(IS_EN?'Could not prepare the pack. Check the connection and try again.':'Não foi possível preparar o pacote. Verifique a conexão e tente novamente.');
     renderTrainingPack();
     say(Z.wpErr,'bad');
+    appFeedback(Z.wpErr,'bad');
+  }finally{
+    if(button&&!button.isConnected){button.disabled=false;button.textContent=IS_EN?'Create pack':'Criar pacote'}
   }
 }
 function trainingPackStart(){
   const A=Z.wp;if(!A)return;
   if(A.completedAt){trainingPackRepeat();return}
+  appFeedback(IS_EN?'Parrot pack started.':'Pacote Parrot iniciado.','ok');
   Z.mode='packtrain';zView('train');nextZ();
 }
 function trainingPackRepeat(){
   const A=Z.wp;if(!A)return;
   A.attempt=(Number(A.attempt)||1)+1;A.results={};A.startedAt=Date.now();A.completedAt=null;
   trainingPackSave();renderTrainingPack();
+  appFeedback(IS_EN?'New repetition started.':'Nova repetição iniciada.','ok');
   Z.mode='packtrain';zView('train');nextZ();
 }
 function trainingPackNote(pz,ok,ms){
@@ -2798,14 +2867,18 @@ function trainingPackComplete(){
   const correct=values.filter(x=>x.ok).length,timeMs=values.reduce((s,x)=>s+x.ms,0);
   const entry={id:A.id+'-'+A.attempt,pid:A.id,attempt:A.attempt,at:Date.now(),count:A.ids.length,correct,score:Math.round(correct/A.ids.length*100),timeMs,avgMs:Math.round(timeMs/A.ids.length),config:{...A.config}};
   Z.wpHist.push(entry);A.completedAt=entry.at;
-  trainingHistorySave();trainingPackSave();
+  if(!trainingHistorySave()||!trainingPackSave()){
+    appFeedback(Z.wpErr,'bad');
+    return;
+  }
+  appFeedback(IS_EN?`Pack complete: ${entry.score}% in ${fmtMs(entry.timeMs)}.`:`Pacote concluído: ${entry.score}% em ${fmtMs(entry.timeMs)}.`,'ok');
 }
 async function trainingPackNext(){
   await Z.ready;
   try{await loadPuzzleCatalog()}
   catch(error){
-    console.error('Could not load the catalog for a Woodpecker pack.',error);
-    Z.wpErr='Não foi possível carregar os problemas deste pacote.';
+    console.error('Could not load the catalog for a Parrot pack.',error);
+    Z.wpErr=IS_EN?'Could not load the puzzles in this pack.':'Não foi possível carregar os problemas deste pacote.';
     renderTrainingPack();
     say(Z.wpErr,'bad');
     return;
@@ -2817,12 +2890,12 @@ async function trainingPackNext(){
   if(!next){
     trainingPackComplete();
     Z.mode='new';renderTrainingPack();renderBar();
-    say('Pacote concluído! Veja o score e o tempo no cartão acima.','ok');
+    say(IS_EN?'Pack complete! See your score and time in the card above.':'Pacote concluído! Veja o score e o tempo no cartão acima.','ok');
     return;
   }
   const p=Z.db.get(next);
   if(!p){trainingPackNote({id:next},false,0);return trainingPackNext()}
-  setPuzzle({...p,t:'Treino Woodpecker · '+(A.ids.indexOf(next)+1)+'/'+A.ids.length},true);
+  setPuzzle({...p,t:(IS_EN?'Parrot training':'Treino Parrot')+' · '+(A.ids.indexOf(next)+1)+'/'+A.ids.length},true);
   renderTrainingPack();
 }
 function trainingPackBest(pid){
@@ -2832,6 +2905,7 @@ function trainingPackBest(pid){
 }
 function renderTrainingPack(){
   const el=$('#zpack');if(!el)return;
+  const dock=$('#zpack-dock');
   const A=Z.wp,done=A?Object.keys(A.results).length:0,n=A?.ids.length||0,correct=A?Object.values(A.results).filter(x=>x.ok).length:0;
   const time=A?Object.values(A.results).reduce((s,x)=>s+x.ms,0):0,best=A?trainingPackBest(A.id):null;
   const active=A?`<div class="zpack-progress">
@@ -2840,24 +2914,30 @@ function renderTrainingPack(){
       <div><b>${Math.round(done?correct/done*100:0)}%</b><span>score atual</span></div>
       <div><b>${fmtMs(time)}</b><span>tempo acumulado</span></div>
     </div>
-    <p class="zpack-best">${esc(wpLevelName(A.config.level))} · ${esc(wpThemeName(A.config.theme))} · tentativa ${A.attempt}${best?` · melhor: ${best.score}% em ${fmtMs(best.timeMs)}`:''}</p>
-    <div class="zpack-actions">${A.completedAt?`<button class="btn" onclick="trainingPackRepeat()">Repetir pacote</button>`:`<button class="btn" onclick="trainingPackStart()">${done?'Continuar pacote':'Começar pacote'}</button>`}</div>`:'';
-  el.innerHTML=`<div class="zpack"><div class="zpack-h"><div><h2>Treino Woodpecker</h2><p>Pacotes com dificuldade crescente. Repita o mesmo conjunto para reduzir o tempo.</p></div><span class="tag">${A?'Pacote ativo':'Novo pacote'}</span></div>
+    <p class="zpack-best">${esc(wpLevelName(A.config.level))} · ${esc(wpThemeName(A.config.theme))} · ${IS_EN?'attempt':'tentativa'} ${A.attempt}${best?` · ${IS_EN?'best':'melhor'}: ${best.score}% ${IS_EN?'in':'em'} ${fmtMs(best.timeMs)}`:''}</p>
+    <div class="zpack-actions">${A.completedAt?`<button class="btn" onclick="trainingPackRepeat()">${IS_EN?'Repeat pack':'Repetir pacote'}</button>`:`<button class="btn" onclick="trainingPackStart()">${done?(IS_EN?'Continue pack':'Continuar pacote'):(IS_EN?'Start pack':'Começar pacote')}</button>`}</div>`:'';
+  const parrotIcon=`<span class="parrot-mark" aria-hidden="true"><svg viewBox="0 0 64 64"><path d="M20 28c0-13 8-22 20-22 9 0 16 7 16 16 0 8-5 14-13 17l-5 11H25l4-13c-6-2-9-5-9-9Z" fill="currentColor"/><path d="M40 14c7 0 12 4 14 10l-12 5Z" fill="#F3E9D6"/><circle cx="45" cy="20" r="2.5" fill="#3A2519"/><path d="M20 31c-8 4-11 10-10 18 6-3 11-7 15-12Z" fill="#F3E9D6"/><path d="M34 49c-5 7-11 9-18 7 5-6 10-9 17-10Z" fill="#3A2519"/></svg></span>`;
+  el.innerHTML=`<div class="zpack"><div class="zpack-h"><div class="zpack-title">${parrotIcon}<div><h2>${IS_EN?'Parrot method':'Método Parrot'}</h2><p>${IS_EN?'Learn by repetition. Repeat the same pack and reduce your time.':'Aprenda por repetição. Repita o mesmo pacote e reduza seu tempo.'}</p></div></div><span class="tag">${A?(IS_EN?'Active pack':'Pacote ativo'):(IS_EN?'New pack':'Novo pacote')}</span></div>
     ${active}
     <details${A?'':' open'}><summary>${A?'Criar um pacote novo':'Escolher opções do pacote'}</summary>
       <div class="zpack-form">
-        <label>Quantidade<select id="wp-count"><option value="25">25 problemas</option><option value="50">50 problemas</option><option value="100">100 problemas</option></select></label>
-        <label>Nível<select id="wp-level">${Object.entries(WP_LEVELS).map(([k,v])=>`<option value="${k}">${esc(v[0])}</option>`).join('')}</select></label>
-        <label>Tema<select id="wp-theme">${Object.entries(WP_THEMES).map(([k,v])=>`<option value="${k}">${esc(v[0])}</option>`).join('')}</select></label>
-        <button class="btn" onclick="trainingPackCreate()">Criar pacote</button>
+        <label>${IS_EN?'Length':'Duração'}<select id="wp-count"><option value="25">${IS_EN?'25 · short':'25 · curto'}</option><option value="50">${IS_EN?'50 · medium':'50 · médio'}</option><option value="100">${IS_EN?'100 · long':'100 · longo'}</select></label>
+        <label>${IS_EN?'Level':'Nível'}<select id="wp-level">${Object.keys(WP_LEVELS).map(k=>`<option value="${k}">${esc(wpLevelName(k))}</option>`).join('')}</select></label>
+        <label>${IS_EN?'Theme':'Tema'}<select id="wp-theme">${Object.keys(WP_THEMES).map(k=>`<option value="${k}">${esc(wpThemeName(k))}</option>`).join('')}</select></label>
+        <button class="btn" id="wp-create" onclick="trainingPackCreate()">${IS_EN?'Create pack':'Criar pacote'}</button>
       </div>
     </details>${Z.wpErr?`<p class="say bad" style="margin:10px 0 0">${esc(Z.wpErr)}</p>`:''}</div>`;
+  if(dock){
+    if(A&&!A.completedAt){
+      dock.hidden=false;dock.innerHTML=`<div><b>${IS_EN?'Parrot pack':'Pacote Parrot'} · ${done}/${n}</b><span>${IS_EN?'Correct':'Acertos'}: ${correct} · ${IS_EN?'Time':'Tempo'}: ${fmtMs(time)}</span></div><button class="btn sm" onclick="trainingPackStart()">${done?(IS_EN?'Continue':'Continuar'):(IS_EN?'Start':'Começar')}</button>`;
+    }else dock.hidden=true;
+  }
 }
 function trainingStatsHtml(){
   if(!Z.wpHist.length)return '';
   const best=Z.wpHist.reduce((b,x)=>x.score>b.score||(x.score===b.score&&x.timeMs<b.timeMs)?x:b,Z.wpHist[0]);
-  const rows=Z.wpHist.slice(-8).reverse().map(x=>`<div class="pf-crit"><span class="res" style="background:${x.score>=80?'#6E9B3E':'#C0533F'};width:28px;height:28px;border-radius:8px;display:flex;align-items:center;justify-content:center;color:#fff;font-weight:800;flex:none">${x.score}</span><div><b>${x.count} problemas · tentativa ${x.attempt}</b><br><span class="mut">${esc(wpLevelName(x.config.level))} · ${esc(wpThemeName(x.config.theme))} · ${fmtMs(x.timeMs)} · ${fmtDT(x.at)}</span></div></div>`).join('');
-  return `<div class="card"><h2>Pacotes Woodpecker</h2><div class="zk"><div><b>${Z.wpHist.length}</b><span class="mut">tentativas</span></div><div><b>${best.score}%</b><span class="mut">melhor score</span></div><div><b>${fmtMs(best.timeMs)}</b><span class="mut">melhor tempo</span></div></div><div class="zpack-history">${rows}</div></div>`;
+  const rows=Z.wpHist.slice(-8).reverse().map(x=>`<div class="pf-crit"><span class="res" style="background:${x.score>=80?'#6E9B3E':'#C0533F'};width:28px;height:28px;border-radius:8px;display:flex;align-items:center;justify-content:center;color:#fff;font-weight:800;flex:none">${x.score}</span><div><b>${x.count} ${IS_EN?'puzzles · attempt':'problemas · tentativa'} ${x.attempt}</b><br><span class="mut">${esc(wpLevelName(x.config.level))} · ${esc(wpThemeName(x.config.theme))} · ${fmtMs(x.timeMs)} · ${fmtDT(x.at)}</span></div></div>`).join('');
+  return `<div class="card"><h2>${IS_EN?'Parrot training history':'Histórico do método Parrot'}</h2><div class="zk"><div><b>${Z.wpHist.length}</b><span class="mut">${IS_EN?'attempts':'tentativas'}</span></div><div><b>${best.score}%</b><span class="mut">${IS_EN?'best score':'melhor score'}</span></div><div><b>${fmtMs(best.timeMs)}</b><span class="mut">${IS_EN?'best time':'melhor tempo'}</span></div></div><div class="zpack-history">${rows}</div></div>`;
 }
 
 /* =====================================================================
@@ -2910,12 +2990,14 @@ function packHistSave(){
 /* monta um pacote diário local com dificuldade crescente e sem chamadas à API */
 async function downloadDaily(){
   if(Z.dl)return;Z.dl=true;Z.dlErr='';renderDaily();
+  appFeedback(IS_EN?'Preparing daily pack…':'Preparando pacote do dia…','busy');
   try{
     await loadPuzzleCatalog();
     const d=dayKey(),pick=localDailyPicks(d,10);
     if(pick.length<5)throw new Error('The offline catalog has too few puzzles for a daily pack.');
     Z.pack={date:d,ids:pick.map(p=>p.id),res:{}};Z.retried=new Set();Z.packRetry=false;packSave();packHistSave();
-  }catch(error){console.error('Could not prepare the offline daily pack.',error);Z.dlErr='Não foi possível preparar o pacote local. Verifique a conexão e tente novamente.'}
+    appFeedback(IS_EN?'Daily pack ready.':'Pacote do dia pronto.','ok');
+  }catch(error){console.error('Could not prepare the offline daily pack.',error);Z.dlErr='Não foi possível preparar o pacote local. Verifique a conexão e tente novamente.';appFeedback(Z.dlErr,'bad')}
   Z.dl=false;Z.dlMsg='';renderDaily();
 }
 function packStart(retry){Z.mode='pack';Z.packRetry=!!retry;zView('train');nextZ()}
@@ -3293,6 +3375,7 @@ if(IS_EN){
   CLOUD_STATE.user=user;
   await dbOpen(user?.id||null);
   DB.opened=true;
+  loadPreferences();
   fLoad();
   renderF();
   try{OS.d=JSON.parse(profileGet('gb.opn'))||{}}catch(e){OS.d={}}
