@@ -1705,7 +1705,7 @@ const ICON={mate:'♚',mateIn1:'#1',mateIn2:'#2',mateIn3:'#3',mateIn4:'#4',mateI
   advancedPawn:'♙',promotion:'=♕',underPromotion:'=♘',enPassant:'e.p.',castling:'O-O',kingsideAttack:'K→',queensideAttack:'←Q',exposedKing:'♔!',attackingF2F7:'f7',
   oneMove:'1',short:'2',long:'3',veryLong:'4+',crushing:'+−',advantage:'±',equality:'=',mix:'♟'};
 const DIFF={any:['Qualquer nível',0,9999],easy:['Fácil (até 1300)',0,1300],mid:['Médio (1300–1800)',1300,1800],hard:['Difícil (1800–2200)',1800,2200],vhard:['Muito difícil (2200+)',2200,9999]};
-const Z={db:new Map(),log:[],cs:{},view:'train',cat:'mix',grp:'mates',diff:'any',mode:'new',busy:false,msg:'',catalogLoaded:false,catalogPromise:null,res:null};
+const Z={db:new Map(),log:[],cs:{},view:'train',cat:'mix',grp:'mates',diff:'any',mode:'new',busy:false,msg:'',catalogLoaded:false,catalogPromise:null,res:null,wp:null,wpHist:[],wpErr:''};
 Z.ready=new Promise(r=>Z.res=r);
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 const rand=a=>a[Math.floor(Math.random()*a.length)];
@@ -1768,6 +1768,12 @@ async function nextZ(){
     finally{Z.busy=false;renderCats()}
     return;
   }
+  if(Z.mode==='packtrain'){
+    Z.busy=true;
+    try{await trainingPackNext()}
+    finally{Z.busy=false;renderCats()}
+    return;
+  }
   Z.busy=true;Z.msg='';renderCats();
   try{
     await loadPuzzleCatalog();
@@ -1802,6 +1808,7 @@ async function recordResult(pz=PZ){
   const e={id:now+'-'+pz.id,pid:pz.id,t:now,ok,ms:Math.min(now-(pz.t0||now),36e5),r:pz.r||null,th:(pz.th||[]).filter(x=>!META.includes(x))};
   Z.log.push(e);try{await dbPut('plog',e)}catch(err){}
   packNote(pz,ok);
+  trainingPackNote(pz,ok,e.ms);
   zStats();
 }
 function catStat(k){let n=0,s=0,f=0;Z.db.forEach(p=>{if(k==='mix'||(p.th||[]).includes(k)){n++;if(p.st==='solved')s++;else if(p.st==='failed')f++}});return {n,s,f}}
@@ -1822,6 +1829,9 @@ async function resetPz(){
   await dbClear('plog');Z.log=[];
   const all=[...Z.db.values()];all.forEach(p=>{p.st='new';p.tries=0;p.at=0});
   try{await dbPut('puzzles',all)}catch(e){}
+  Z.wp=null;Z.wpHist=[];Z.mode='new';
+  try{profileSet('gb.woodpecker','null');profileSet('gb.woodpeckerhist','[]')}catch(e){}
+  renderTrainingPack();
   zStats();
 }
 const catColor=k=>{const g=GROUPS.find(x=>x.t.includes(k));return g?g.c:'#3A2519'};
@@ -1835,7 +1845,7 @@ function renderBar0(){
   const dis=Z.busy?' disabled':'',sel=(v,o)=>o.map(([k,l])=>`<option value="${k}"${v===k?' selected':''}>${l}</option>`).join('');
   const QK=['mateIn1','mateIn2','mateIn3','fork','pin','skewer','discoveredAttack','backRankMate','endgame','opening','middlegame'];
   const keys=['mix',...(Z.cat!=='mix'&&!QK.includes(Z.cat)?[Z.cat]:[]),...QK];
-  const chip=k=>{const on=Z.cat===k&&Z.mode!=='pack',c=k==='mix'?'#3A2519':catColor(k);return `<button class="zchip${on?' on':''}" style="--zc:${c}" aria-pressed="${on}" data-k="${k}" onclick="pickCat(this.dataset.k)"${dis}><b>${ICON[k]||'♟'}</b>${esc(k==='mix'?'Misto':THN[k]||k)}</button>`};
+  const chip=k=>{const on=Z.cat===k&&Z.mode!=='pack'&&Z.mode!=='packtrain',c=k==='mix'?'#3A2519':catColor(k);return `<button class="zchip${on?' on':''}" style="--zc:${c}" aria-pressed="${on}" data-k="${k}" onclick="pickCat(this.dataset.k)"${dis}><b>${ICON[k]||'♟'}</b>${esc(k==='mix'?'Misto':THN[k]||k)}</button>`};
   el.innerHTML=`<div class="zchips" role="group" aria-label="Tipo de problema">${keys.map(chip).join('')}<button class="zchip more" style="--zc:#7A5233" onclick="zView('cats')"><b>▦</b>Todas</button></div><p class="mut" id="zmsg" role="status" aria-live="polite">${esc(Z.msg)}</p>`;
   const row=el.querySelector('.zchips'),on=row&&row.querySelector('.zchip.on');
   if(on)row.scrollLeft=on.offsetLeft-row.clientWidth/2+on.clientWidth/2;
@@ -1904,17 +1914,20 @@ function renderStats0(){
     return es.length?`<div class="pf-row"><span>${d[0]}</span><div class="pf-track"><i style="width:${ok/es.length*100}%"></i></div><span class="mut pf-n">${ok}/${es.length} · ${Math.round(ok/es.length*100)}%</span></div>`:''}).join('');
   const rs=Z.log.filter(e=>e.ok&&e.r).map(e=>e.r),ma=rs.map((_,i)=>{const w=rs.slice(Math.max(0,i-9),i+1);return w.reduce((a,b)=>a+b,0)/w.length});
   const hist=Z.log.slice(-12).reverse().map(e=>`<div class="pf-crit"><span class="res" style="background:${e.ok?'#6E9B3E':'#C0533F'};width:28px;height:28px;border-radius:8px;display:flex;align-items:center;justify-content:center;color:#fff;font-weight:800;flex:none">${e.ok?'✓':'✕'}</span><div><b>${esc(e.th.slice(0,2).map(k=>THN[k]||k).join(' · ')||'Problema')}</b><br><span class="mut">${e.r?'nível '+e.r+' · ':''}${fmtMs(e.ms)} · ${fmtDT(e.t)}</span></div>${Z.db.has(e.pid)?`<button class="btn alt sm" data-id="${esc(e.pid)}" onclick="playId(this.dataset.id)">Refazer</button>`:''}</div>`).join('');
+  const wpHtml=trainingStatsHtml();
   el.innerHTML=`<div class="card"><h2>Seu desempenho em problemas</h2>
       <div class="zk">${tile(solved,'problemas resolvidos')}${tile(S.n,'tentativas')}${tile(rate+'%','taxa de acerto')}${tile(fmtMs(S.med),'tempo mediano')}${tile(S.best,'melhor sequência')}${tile(S.ds,S.ds===1?'dia seguido':'dias seguidos')}${tile(S.avgR??'–','rating médio resolvido')}${tile(S.maxR??'–','mais difícil resolvido')}</div>
       <p class="mut" style="margin:12px 0 0">Acerto = resolvido sem erros e sem ver a solução. Sequência atual: ${S.cur}.${strong?` Ponto forte: <b>${esc(THN[strong.k])}</b> (${Math.round(strong.rate*100)}%).`:''}${weak&&weak!==strong?` Para treinar: <b>${esc(THN[weak.k])}</b> (${Math.round(weak.rate*100)}%).`:''}</p></div>
     <div class="pf-grid"><div class="card"><h2>Últimos 14 dias</h2>${actChart(S)}<p class="mut" style="margin:6px 0 0"><span style="color:#6E9B3E">■</span> acertos <span style="color:#C0533F;margin-left:8px">■</span> erros</p></div>
       <div class="card"><h2>Por nível de dificuldade</h2>${bk||'<p class="mut">Sem problemas com rating registrado.</p>'}${ma.length>=5?`<h2 style="margin-top:18px">Rating dos problemas resolvidos</h2>${lineSvg(ma)}<p class="mut" style="margin:6px 0 0">Média móvel dos últimos 10 acertos.</p>`:''}</div></div>
     <div class="pf-grid"><div class="card"><h2>Por categoria</h2><p class="mut">Clique para treinar. Acertos/tentativas · taxa.</p>${rows||'<p class="mut">Sem dados.</p>'}</div>
-      <div class="card"><h2>Histórico recente</h2>${hist}<div class="row" style="margin-top:14px"><button class="btn alt sm" onclick="resetPz()">Zerar progresso dos problemas</button></div></div></div>`;
+      <div class="card"><h2>Histórico recente</h2>${hist}<div class="row" style="margin-top:14px"><button class="btn alt sm" onclick="resetPz()">Zerar progresso dos problemas</button></div></div></div>
+    ${wpHtml}`;
 }
 function renderCats(){
   Z.cs=logByCat();
   renderBar();
+  renderTrainingPack();
   if(Z.view==='cats')renderCatGrid();
   if(Z.view==='stats')renderStats();
 }
@@ -2706,6 +2719,148 @@ function repPrint(){
 }
 
 /* =====================================================================
+   Treino Woodpecker: pacotes configuráveis, repetição e evolução de tempo
+   ===================================================================== */
+const WP_LEVELS={mixed:['Qualquer nível',0,9999],beginner:['Iniciante (até 1300)',0,1300],intermediate:['Intermediário (1300–1800)',1300,1800],advanced:['Avançado (1800+)',1800,9999]};
+const WP_THEMES={mix:['Misto',null],mate:['Mate',p=>(p.th||[]).includes('mate')],fork:['Garfo',p=>(p.th||[]).includes('fork')],pin:['Cravada',p=>(p.th||[]).includes('pin')],skewer:['Espeto',p=>(p.th||[]).includes('skewer')],endgame:['Final',p=>(p.th||[]).includes('endgame')],opening:['Abertura',p=>(p.th||[]).includes('opening')],middlegame:['Meio-jogo',p=>(p.th||[]).includes('middlegame')],long:['Problemas longos',p=>(p.th||[]).some(x=>x==='long'||x==='veryLong')]};
+const wpLevelName=k=>WP_LEVELS[k]?.[0]||WP_LEVELS.mixed[0];
+const wpThemeName=k=>WP_THEMES[k]?.[0]||WP_THEMES.mix[0];
+function trainingPackSave(){
+  try{profileSet('gb.woodpecker',JSON.stringify(Z.wp));Z.wpErr='';return true}
+  catch(error){console.error('Could not save Woodpecker pack.',error);Z.wpErr='Não foi possível salvar o pacote neste dispositivo.';return false}
+}
+function trainingHistorySave(){
+  try{profileSet('gb.woodpeckerhist',JSON.stringify(Z.wpHist));Z.wpErr='';return true}
+  catch(error){console.error('Could not save Woodpecker history.',error);Z.wpErr='Não foi possível salvar o histórico do pacote.';return false}
+}
+function trainingPackLoad(){
+  try{
+    const active=JSON.parse(profileGet('gb.woodpecker'));
+    Z.wp=active&&Array.isArray(active.ids)&&active.ids.length&&active.config?active:null;
+  }catch(error){Z.wp=null}
+  try{
+    const history=JSON.parse(profileGet('gb.woodpeckerhist'));
+    Z.wpHist=Array.isArray(history)?history.filter(x=>x&&x.id&&x.count):[];
+  }catch(error){Z.wpHist=[]}
+}
+function trainingPackPicks(config){
+  const count=Number(config.count),level=WP_LEVELS[config.level]||WP_LEVELS.mixed,theme=WP_THEMES[config.theme]||WP_THEMES.mix;
+  const pool=[...Z.db.values()].filter(p=>{
+    const r=Number(p.r)||0;
+    return r>=level[1]&&r<level[2]&&(!theme[1]||theme[1](p))&&p.id;
+  }).sort((a,b)=>(Number(a.r)||0)-(Number(b.r)||0)||a.id.localeCompare(b.id));
+  if(pool.length<count)return [];
+  const out=[];
+  for(let i=0;i<count;i++){
+    const index=count===1?0:Math.round(i*(pool.length-1)/(count-1));
+    out.push(pool[index].id);
+  }
+  return out;
+}
+async function trainingPackCreate(){
+  const count=Number($('#wp-count')?.value||25),level=$('#wp-level')?.value||'mixed',theme=$('#wp-theme')?.value||'mix';
+  await Z.ready;
+  try{
+    await loadPuzzleCatalog();
+    const ids=trainingPackPicks({count,level,theme});
+    if(ids.length<count)throw new Error('Not enough puzzles for this package.');
+    Z.wp={id:'wp-'+Date.now(),config:{count,level,theme},ids,attempt:1,results:{},startedAt:Date.now(),completedAt:null};
+    trainingPackSave();
+    renderTrainingPack();renderCats();
+    say('Pacote criado. Comece o treino para registrar tempo e score.','ok');
+  }catch(error){
+    console.error('Could not create Woodpecker pack.',error);
+    Z.wpErr='Não há problemas suficientes para essa combinação. Tente outro nível ou tema.';
+    renderTrainingPack();
+    say(Z.wpErr,'bad');
+  }
+}
+function trainingPackStart(){
+  const A=Z.wp;if(!A)return;
+  if(A.completedAt){trainingPackRepeat();return}
+  Z.mode='packtrain';zView('train');nextZ();
+}
+function trainingPackRepeat(){
+  const A=Z.wp;if(!A)return;
+  A.attempt=(Number(A.attempt)||1)+1;A.results={};A.startedAt=Date.now();A.completedAt=null;
+  trainingPackSave();renderTrainingPack();
+  Z.mode='packtrain';zView('train');nextZ();
+}
+function trainingPackNote(pz,ok,ms){
+  const A=Z.wp;if(!A||!pz||!A.ids.includes(pz.id)||A.results[pz.id])return;
+  A.results[pz.id]={ok:Boolean(ok),ms:Math.max(0,Number(ms)||0)};
+  trainingPackSave();renderTrainingPack();
+}
+function trainingPackComplete(){
+  const A=Z.wp;if(!A||A.completedAt)return;
+  const values=A.ids.map(id=>A.results[id]).filter(Boolean);
+  if(values.length<A.ids.length)return;
+  const correct=values.filter(x=>x.ok).length,timeMs=values.reduce((s,x)=>s+x.ms,0);
+  const entry={id:A.id+'-'+A.attempt,pid:A.id,attempt:A.attempt,at:Date.now(),count:A.ids.length,correct,score:Math.round(correct/A.ids.length*100),timeMs,avgMs:Math.round(timeMs/A.ids.length),config:{...A.config}};
+  Z.wpHist.push(entry);A.completedAt=entry.at;
+  trainingHistorySave();trainingPackSave();
+}
+async function trainingPackNext(){
+  await Z.ready;
+  try{await loadPuzzleCatalog()}
+  catch(error){
+    console.error('Could not load the catalog for a Woodpecker pack.',error);
+    Z.wpErr='Não foi possível carregar os problemas deste pacote.';
+    renderTrainingPack();
+    say(Z.wpErr,'bad');
+    return;
+  }
+  const A=Z.wp;
+  if(!A){Z.mode='new';return}
+  if(PZ&&A.ids.includes(PZ.id)&&!A.results[PZ.id]&&!PZ.logged)trainingPackNote(PZ,false,Date.now()-PZ.t0);
+  const next=A.ids.find(id=>!A.results[id]);
+  if(!next){
+    trainingPackComplete();
+    Z.mode='new';renderTrainingPack();renderBar();
+    say('Pacote concluído! Veja o score e o tempo no cartão acima.','ok');
+    return;
+  }
+  const p=Z.db.get(next);
+  if(!p){trainingPackNote({id:next},false,0);return trainingPackNext()}
+  setPuzzle({...p,t:'Treino Woodpecker · '+(A.ids.indexOf(next)+1)+'/'+A.ids.length},true);
+  renderTrainingPack();
+}
+function trainingPackBest(pid){
+  const rows=Z.wpHist.filter(x=>x.pid===pid);
+  if(!rows.length)return null;
+  return rows.reduce((best,x)=>x.score>best.score||(x.score===best.score&&x.timeMs<best.timeMs)?x:best,rows[0]);
+}
+function renderTrainingPack(){
+  const el=$('#zpack');if(!el)return;
+  const A=Z.wp,done=A?Object.keys(A.results).length:0,n=A?.ids.length||0,correct=A?Object.values(A.results).filter(x=>x.ok).length:0;
+  const time=A?Object.values(A.results).reduce((s,x)=>s+x.ms,0):0,best=A?trainingPackBest(A.id):null;
+  const active=A?`<div class="zpack-progress">
+      <div><b>${done}/${n}</b><span>problemas feitos</span></div>
+      <div><b>${correct}</b><span>acertos</span></div>
+      <div><b>${Math.round(done?correct/done*100:0)}%</b><span>score atual</span></div>
+      <div><b>${fmtMs(time)}</b><span>tempo acumulado</span></div>
+    </div>
+    <p class="zpack-best">${esc(wpLevelName(A.config.level))} · ${esc(wpThemeName(A.config.theme))} · tentativa ${A.attempt}${best?` · melhor: ${best.score}% em ${fmtMs(best.timeMs)}`:''}</p>
+    <div class="zpack-actions">${A.completedAt?`<button class="btn" onclick="trainingPackRepeat()">Repetir pacote</button>`:`<button class="btn" onclick="trainingPackStart()">${done?'Continuar pacote':'Começar pacote'}</button>`}</div>`:'';
+  el.innerHTML=`<div class="zpack"><div class="zpack-h"><div><h2>Treino Woodpecker</h2><p>Pacotes com dificuldade crescente. Repita o mesmo conjunto para reduzir o tempo.</p></div><span class="tag">${A?'Pacote ativo':'Novo pacote'}</span></div>
+    ${active}
+    <details${A?'':' open'}><summary>${A?'Criar um pacote novo':'Escolher opções do pacote'}</summary>
+      <div class="zpack-form">
+        <label>Quantidade<select id="wp-count"><option value="25">25 problemas</option><option value="50">50 problemas</option><option value="100">100 problemas</option></select></label>
+        <label>Nível<select id="wp-level">${Object.entries(WP_LEVELS).map(([k,v])=>`<option value="${k}">${esc(v[0])}</option>`).join('')}</select></label>
+        <label>Tema<select id="wp-theme">${Object.entries(WP_THEMES).map(([k,v])=>`<option value="${k}">${esc(v[0])}</option>`).join('')}</select></label>
+        <button class="btn" onclick="trainingPackCreate()">Criar pacote</button>
+      </div>
+    </details>${Z.wpErr?`<p class="say bad" style="margin:10px 0 0">${esc(Z.wpErr)}</p>`:''}</div>`;
+}
+function trainingStatsHtml(){
+  if(!Z.wpHist.length)return '';
+  const best=Z.wpHist.reduce((b,x)=>x.score>b.score||(x.score===b.score&&x.timeMs<b.timeMs)?x:b,Z.wpHist[0]);
+  const rows=Z.wpHist.slice(-8).reverse().map(x=>`<div class="pf-crit"><span class="res" style="background:${x.score>=80?'#6E9B3E':'#C0533F'};width:28px;height:28px;border-radius:8px;display:flex;align-items:center;justify-content:center;color:#fff;font-weight:800;flex:none">${x.score}</span><div><b>${x.count} problemas · tentativa ${x.attempt}</b><br><span class="mut">${esc(wpLevelName(x.config.level))} · ${esc(wpThemeName(x.config.theme))} · ${fmtMs(x.timeMs)} · ${fmtDT(x.at)}</span></div></div>`).join('');
+  return `<div class="card"><h2>Pacotes Woodpecker</h2><div class="zk"><div><b>${Z.wpHist.length}</b><span class="mut">tentativas</span></div><div><b>${best.score}%</b><span class="mut">melhor score</span></div><div><b>${fmtMs(best.timeMs)}</b><span class="mut">melhor tempo</span></div></div><div class="zpack-history">${rows}</div></div>`;
+}
+
+/* =====================================================================
    Pacote diário de problemas, calendário de desempenho e cartão para Stories
    ===================================================================== */
 var RP_LAST=null;
@@ -3143,6 +3298,8 @@ if(IS_EN){
   try{OS.d=JSON.parse(profileGet('gb.opn'))||{}}catch(e){OS.d={}}
   oRender();
   packLoad();
+  trainingPackLoad();
+  renderTrainingPack();
   $('#pf-store').hidden=DB.persist;
   await loadPuzzles();zStats();
   P.accs=await dbAll('accounts');

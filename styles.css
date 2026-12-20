@@ -512,6 +512,22 @@ nav [data-t] .ic{display:none}
 .btn.gold{background:#E0A43A;color:#2A1B12;font-weight:700;padding:11px 16px;white-space:nowrap;width:100%}
 .btn.gold:hover:not(:disabled){background:#F0B94D}
 .zd-lnk{background:none;border:0;color:#D5C2A2;font-size:12px;cursor:pointer;padding:4px}
+.zpack{border:1.5px solid var(--line);border-radius:18px;padding:14px 16px;background:#FFFCF5}
+.zpack-h{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap}
+.zpack-h h2{margin:0;font-size:20px}
+.zpack-h p{margin:3px 0 0;color:var(--mut);font-size:13px}
+.zpack-form{display:grid;grid-template-columns:repeat(3,minmax(0,1fr)) auto;gap:8px;align-items:end;margin-top:12px}
+.zpack-form label{display:grid;gap:4px;color:var(--mut);font-size:12px;font-weight:600}
+.zpack-form select{width:100%;min-width:0}
+.zpack-progress{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:12px 0}
+.zpack-progress div{padding:8px 10px;border-radius:12px;background:#FBF6EA;border:1px solid var(--line)}
+.zpack-progress b{display:block;font-size:18px}
+.zpack-progress span{color:var(--mut);font-size:12px}
+.zpack-actions{display:flex;gap:8px;flex-wrap:wrap}
+.zpack-best{margin:10px 0 0;color:var(--mut);font-size:13px}
+.zpack-history{display:grid;gap:6px;margin-top:10px}
+.zpack-history .pf-crit{margin:0}
+@media(max-width:700px){.zpack-form{grid-template-columns:1fr 1fr}.zpack-form .btn{grid-column:1/-1}.zpack-progress{grid-template-columns:1fr 1fr}}
 .zcal-h{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
 .zcal-nav{display:flex;align-items:center;gap:10px}
 .zcal-k{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:12px 0}
