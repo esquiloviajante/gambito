@@ -1,6 +1,7 @@
 const LANG=(()=>{try{return localStorage.getItem('gb.lang')}catch(e){return null}})();
 const IS_EN=LANG==='en',LOC=IS_EN?'en-US':'pt-BR';
 const PREFERENCES={feedback:true,focus:true};
+const ACCESS={ready:false,unlocked:false,setup:false};
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const uci=m=>m.from+m.to+(m.promotion||'');
@@ -43,14 +44,14 @@ function inBook(fen){
   return BOOKSET.has(fnv(fen.split(' ').slice(0,3).join(' ')));
 }
 function openPlatformAccount(){
-  try{profileSet('gb.home.seen','1')}catch(e){}
-  renderHome();
+  ACCESS.setup=true;
   show('perfil');
   setTimeout(()=>{const u=$('#user');if(u)u.focus()},60);
 }
-function enterDashboard(){
-  try{profileSet('gb.home.seen','1')}catch(e){}
-  renderHome();
+function openGambitoAccount(){
+  ACCESS.setup=true;
+  show('perfil');
+  setTimeout(()=>{const e=$('#cloud-auth-form');if(e)e.scrollIntoView({block:'center'})},60);
 }
 const CL={
   brilliant:{n:'Brilhante',s:'!!',c:'#1BACA6',t:'é um lance brilhante'},
@@ -193,6 +194,8 @@ function parrotUnmount(){
 }
 function show(t,updateRoute=true){
   if(!ROUTES.has(t))return;
+  if(!ACCESS.ready&&t!== 'inicio'&&t!== 'perfil')t='inicio';
+  if(ACCESS.ready&&!ACCESS.unlocked&&t!== 'inicio'&&t!== 'perfil')t='inicio';
   const wasParrot=$('#parrot')?.classList.contains('on');
   if(t==='parrot')parrotMount();
   else if(wasParrot)parrotUnmount();
@@ -205,6 +208,14 @@ function show(t,updateRoute=true){
   if(t==='aberturas')oOpen();
   if(t==='seguindo'){renderF();if(F.cur&&!F.cache[F.cur])loadF(F.cur)}
   if(t==='parrot'&&Z.mode==='new'&&Z.wp&&!Z.wp.completedAt){Z.mode='packtrain';nextZ()}
+}
+function updateAccessUI(){
+  ACCESS.ready=true;
+  ACCESS.unlocked=!!(CLOUD_STATE.user||P.cur);
+  const nav=$('nav');if(nav)nav.hidden=!ACCESS.unlocked;
+  if(!ACCESS.unlocked&&location.hash!== '#/inicio'&&location.hash!== '#/perfil')show('inicio',true);
+  if(ACCESS.unlocked&&ACCESS.setup){ACCESS.setup=false;show('inicio')}
+  renderHome();
 }
 document.querySelectorAll('nav [data-t], [data-route]').forEach(link=>link.addEventListener('click',event=>{
   if(event.button!==0||event.metaKey||event.ctrlKey||event.shiftKey||event.altKey)return;
@@ -242,7 +253,7 @@ function sfBoot(code,hash,limit){
 function sfInit(){
   if(SF.ready)return SF.ready;
   SF.ready=(async()=>{
-    const msg=t=>{const e=$('#amsg');if(e&&vis())e.textContent=t;appFeedback(t,/Não consegui|Não foi possível/.test(t)?'bad':'busy')};
+    const msg=(t,type='busy')=>{const e=$('#amsg');if(e&&vis())e.textContent=t;appFeedback(t,type)};
     msg('Carregando o Stockfish 17 (cerca de 7 MB, só na primeira vez)…');
     for(const u of SF17){
       if(SF.w)break;
@@ -255,9 +266,11 @@ function sfInit(){
       const w=await sfBoot(code,'',25000);
       if(w){SF.w=w;SF.name='sf10'}
     }
-    if(!SF.w){SF.bad=true;return}
+    if(!SF.w){SF.bad=true;msg(IS_EN?'Could not load Stockfish.':'Não foi possível carregar o Stockfish.','bad');return}
     SF.w.postMessage('setoption name MultiPV value 2');
     if(SF.name==='sf17')SF.w.postMessage('setoption name Hash value 32');
+    msg(IS_EN?'Stockfish ready.':'Stockfish pronto.','ok');
+    setTimeout(()=>{const e=$('#amsg');if(e&&e.textContent=== (IS_EN?'Stockfish ready.':'Stockfish pronto.'))e.textContent=''},1800);
   })();
   return SF.ready;
 }
@@ -866,6 +879,7 @@ function renderCloudAccount(user){
   $('#cloud-signed-in').hidden=!user;
   $('#cloud-recovery-form').hidden=!CLOUD_STATE.recovery;
   if(user)$('#cloud-user').textContent=user.email||user.id;
+  updateAccessUI();
   if(!configured)cloudMsg('A conta Gambito e a sincronização na nuvem ainda não estão disponíveis. Suas partidas e seu progresso continuam salvos neste navegador.','mut');
 }
 async function localCloudRecords(){
@@ -1242,6 +1256,7 @@ async function loadAccount(id){
   P.ids=new Set(P.games.map(g=>g.id));P.show=30;P.rf='all';P.op=null;P.qnote=null;
   try{profileSet('gb.active',id||'')}catch(e){}
   renderAll();upgradeAnalyses();
+  updateAccessUI();
 }
 async function upgradeAnalyses(){ // refaz só o resumo das análises salvas antes do livro de aberturas (as avaliações do motor continuam valendo)
   const todo=[...P.an.values()].filter(r=>!r.bk),cur=P.cur&&P.cur.id;if(!todo.length)return;
@@ -2375,11 +2390,8 @@ if(LANG===null)$("#lang").hidden=false;
 /* home: muda quando uma conta de xadrez está conectada */
 function homeMode(){
   const a=P.cur,c=!!a;
-  let seen=false;try{seen=profileGet('gb.home.seen')==='1'}catch(e){}
   const puzzleActivity=typeof Z!=='undefined'&&Z.log&&Z.log.length;
-  let storedActivity=false;
-  try{storedActivity=['gb.follow','gb.opn','gb.pack','gb.parrot','gb.active','gb'].some(k=>profileGet(k))}catch(e){}
-  const shouldLanding=!seen&&!c&&!P.accs.length&&!P.games.length&&!puzzleActivity&&!storedActivity;
+  const shouldLanding=!ACCESS.unlocked&&!c&&!P.accs.length&&!P.games.length&&!puzzleActivity;
   const landing=$('#landing-home'),dashboard=$('#dashboard-home');
   if(landing)landing.hidden=!shouldLanding;
   if(dashboard)dashboard.hidden=shouldLanding;
@@ -3184,6 +3196,7 @@ if(IS_EN){
 "Seu laboratório de xadrez":"Your chess laboratory","Transforme suas partidas em progresso.":"Turn your games into progress.","Exemplo de partida analisada":"Sample analyzed game",
 "O Gambito reúne análise com Stockfish, problemas táticos, treino de aberturas e estatísticas pessoais em um só lugar. Seus dados ficam no navegador e você decide quando sincronizar.":"Gambito brings Stockfish analysis, tactical puzzles, opening training and personal statistics together in one place. Your data stays in your browser and you decide when to sync.",
 "Conectar Lichess ou chess.com":"Connect Lichess or chess.com","Explorar o app":"Explore the app","Sem senha":"No password","Dados locais":"Local data","Análise privada":"Private analysis",
+"Criar conta Gambito":"Create Gambito account",
 "Exemplo de análise":"Analysis example","Veja o lance decisivo":"See the decisive move","O motor explica onde a vantagem mudou.":"The engine explains where the advantage changed.",
 "4 ferramentas":"4 tools","Uma rotina completa":"A complete routine","100% local":"100% local","Você controla seus dados":"You control your data","Sem cadastro":"No sign-up","Comece com seu usuário":"Start with your username",
 "O que você encontra":"What you’ll find","Uma plataforma para entender o seu xadrez.":"A platform to understand your chess.","Não é só um painel de números. Cada recurso aponta para uma ação concreta de treino.":"It is not only a numbers dashboard. Every feature points to a concrete training action.",
@@ -3199,7 +3212,7 @@ if(IS_EN){
 "Perdeu uma partida por tempo?":"Lost a game on time?","Veja o saldo recente, identifique a fase mais fraca e revise a partida com o motor.":"Check recent results, identify your weakest phase and review the game with the engine.",
 "Repete o mesmo erro?":"Repeating the same mistake?","O relatório aponta padrões nas aberturas e sugere temas táticos para reforçar.":"The report finds opening patterns and suggests tactical themes to reinforce.",
 "Quer calcular mais rápido?":"Want to calculate faster?","Crie um pacote Parrot, repita o mesmo conjunto e acompanhe a queda do tempo.":"Create a Parrot pack, repeat the same set and track your time dropping.",
-"Comece agora":"Start now","Seu próximo avanço começa com uma partida.":"Your next improvement starts with a game.","Conecte uma conta ou explore o app com os dados locais do navegador.":"Connect an account or explore the app with local browser data.","Conectar conta":"Connect account","Entrar no app":"Enter the app",
+"Comece agora":"Start now","Seu próximo avanço começa com uma partida.":"Your next improvement starts with a game.","Conecte uma conta para desbloquear todas as ferramentas do Gambito.":"Connect an account to unlock every Gambito tool.","Conectar conta":"Connect account","Entrar no app":"Enter the app",
 "Navegação principal":"Main navigation","Tabuleiro de exemplo":"Sample board","Quantidade de partidas na primeira importação":"Number of games on the first import","Ritmo do relatório":"Report time control","Quantidade de partidas":"Number of games","Ritmo":"Time control","Período":"Period","Critério":"Criterion","Resultado":"Result","Ritmo do gráfico":"Chart time control","Jogadores seguidos":"Followed players","Buscar adversário ou abertura":"Search opponent or opening","Início da partida":"Start of game","Lance anterior":"Previous move","Próximo lance":"Next move","Fim da partida":"End of game","Gráfico de vantagem da partida":"Game advantage chart","Profundidade da análise":"Analysis depth","PGN da partida":"Game PGN","Seções de problemas":"Puzzle sections","Relatório do jogador":"Player report","Seções do relatório":"Report sections","Linha da abertura":"Opening line","Modo de treino":"Training mode","Modo":"Mode","Lado":"Side","Precisão partida a partida":"Accuracy game by game","Escala de −10 a +10 peões":"Scale from −10 to +10 pawns","Rating médio dos problemas resolvidos":"Average rating of solved puzzles","Treinar esta categoria":"Train this category","Ver as partidas desta abertura":"See the games with this opening","Mais fortes (+50 ou mais)":"Stronger (+50 or more)","Mais fracos (−50 ou menos)":"Weaker (−50 or less)","Precisão":"Accuracy","Equilibrada":"Balanced","Rápida":"Fast","Profunda":"Deep",
 "Vitórias":"Wins","Empates":"Draws","Derrotas":"Losses","Desistência":"Resignation","Tempo":"Time","Empate":"Draw","Xeque-mate":"Checkmate","Outros":"Other",
 "Analisar pendentes":"Analyze pending","Pelo motor":"By engine","Pelo resultado":"By result","✓ Analisadas":"✓ Analyzed","Pendentes":"Pending","Todas":"All","Sugestões:":"Suggestions:","Anônimo":"Anonymous",
