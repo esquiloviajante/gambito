@@ -43,6 +43,96 @@
 <main>
 
 <section id="inicio" class="on">
+  <div id="landing-home" class="landing-home" hidden>
+    <div class="landing-hero">
+      <div class="landing-copy">
+        <span class="landing-kicker">Seu laboratório de xadrez</span>
+        <h1>Transforme suas partidas em progresso.</h1>
+        <p class="landing-lead">O Gambito reúne análise com Stockfish, problemas táticos, treino de aberturas e estatísticas pessoais em um só lugar. Seus dados ficam no navegador e você decide quando sincronizar.</p>
+        <div class="row landing-actions">
+          <button class="btn" onclick="openPlatformAccount()">Conectar Lichess ou chess.com</button>
+          <button class="btn alt" onclick="enterDashboard()">Explorar o app</button>
+        </div>
+        <div class="landing-trust">
+          <span><b>✓</b> Sem senha</span>
+          <span><b>✓</b> Dados locais</span>
+          <span><b>✓</b> Análise privada</span>
+        </div>
+      </div>
+      <div class="landing-demo">
+        <div class="landing-demo-label"><span>Exemplo de análise</span><b>Stockfish 17</b></div>
+        <div class="board" id="landing-board" role="img" aria-label="Exemplo de partida analisada"></div>
+        <div class="landing-demo-caption"><b>Veja o lance decisivo</b><span>O motor explica onde a vantagem mudou.</span></div>
+      </div>
+    </div>
+
+    <div class="landing-proof">
+      <div><b>4 ferramentas</b><span>Uma rotina completa</span></div>
+      <div><b>100% local</b><span>Você controla seus dados</span></div>
+      <div><b>Sem cadastro</b><span>Comece com seu usuário</span></div>
+    </div>
+
+    <section class="landing-section">
+      <div class="landing-section-head">
+        <span>O que você encontra</span>
+        <h2>Uma plataforma para entender o seu xadrez.</h2>
+        <p>Não é só um painel de números. Cada recurso aponta para uma ação concreta de treino.</p>
+      </div>
+      <div class="landing-feature-grid">
+        <article class="landing-feature featured">
+          <span class="landing-feature-icon" aria-hidden="true">⌁</span>
+          <div><b>Análise de partidas</b><p>Revise lance a lance, encontre erros recorrentes e veja a melhor continuação sugerida pelo Stockfish.</p></div>
+          <button class="landing-link" onclick="enterDashboard();show('analise')">Ver análise →</button>
+        </article>
+        <article class="landing-feature">
+          <span class="landing-feature-icon" aria-hidden="true">♞</span>
+          <div><b>Problemas táticos</b><p>Treine categorias, níveis e temas com um catálogo offline pronto para uso.</p></div>
+          <button class="landing-link" onclick="enterDashboard();show('problemas')">Treinar táticas →</button>
+        </article>
+        <article class="landing-feature">
+          <span class="landing-feature-icon" aria-hidden="true">♟</span>
+          <div><b>Aberturas de memória</b><p>Aprenda linhas, jogue de memória e reveja os lances que ainda não estão fixados.</p></div>
+          <button class="landing-link" onclick="enterDashboard();show('aberturas')">Treinar aberturas →</button>
+        </article>
+        <article class="landing-feature">
+          <span class="landing-feature-icon" aria-hidden="true">◎</span>
+          <div><b>Estatísticas pessoais</b><p>Veja evolução, pontos fortes, padrões de erro e um plano de treino baseado no seu jogo.</p></div>
+          <button class="landing-link" onclick="enterDashboard()">Ver meu painel →</button>
+        </article>
+      </div>
+    </section>
+
+    <section class="landing-section landing-how">
+      <div class="landing-section-head">
+        <span>Como começar</span>
+        <h2>Do primeiro acesso ao treino em três passos.</h2>
+      </div>
+      <div class="landing-steps">
+        <article><i>1</i><div><b>Conecte seu usuário</b><p>Informe o nome do Lichess ou chess.com. O Gambito não pede senha.</p></div></article>
+        <article><i>2</i><div><b>Importe suas partidas</b><p>O app salva as partidas recentes neste navegador e mostra seu desempenho.</p></div></article>
+        <article><i>3</i><div><b>Analise e treine</b><p>Escolha uma partida, rode o Stockfish e siga as recomendações de treino.</p></div></article>
+      </div>
+    </section>
+
+    <section class="landing-section landing-examples">
+      <div class="landing-section-head">
+        <span>Exemplos reais de uso</span>
+        <h2>Escolha uma rotina conforme o que você quer melhorar.</h2>
+      </div>
+      <div class="landing-example-grid">
+        <article><span>01</span><b>Perdeu uma partida por tempo?</b><p>Veja o saldo recente, identifique a fase mais fraca e revise a partida com o motor.</p></article>
+        <article><span>02</span><b>Repete o mesmo erro?</b><p>O relatório aponta padrões nas aberturas e sugere temas táticos para reforçar.</p></article>
+        <article><span>03</span><b>Quer calcular mais rápido?</b><p>Crie um pacote Parrot, repita o mesmo conjunto e acompanhe a queda do tempo.</p></article>
+      </div>
+    </section>
+
+    <div class="landing-final">
+      <div><span>Comece agora</span><h2>Seu próximo avanço começa com uma partida.</h2><p>Conecte uma conta ou explore o app com os dados locais do navegador.</p></div>
+      <div class="row"><button class="btn" onclick="openPlatformAccount()">Conectar conta</button><button class="btn alt" onclick="enterDashboard()">Entrar no app</button></div>
+    </div>
+  </div>
+
+  <div id="dashboard-home">
   <div class="hero">
     <div>
       <div class="hchip" id="hchip" hidden></div>
@@ -77,6 +167,7 @@
       <div class="gl" id="gl"></div>
     </div>
     <div class="card" id="hbot" hidden><h2>Outra conta?</h2><p class="mut">Você pode conectar uma conta adicional do Lichess ou do chess.com e alternar entre elas no perfil.</p><button class="btn alt" onclick="show('perfil');setTimeout(()=>{const u=$('#user');if(u)u.focus()},60)">Conectar outra conta</button></div>
+  </div>
   </div>
 </section>
 

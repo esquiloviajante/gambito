@@ -43,8 +43,14 @@ function inBook(fen){
   return BOOKSET.has(fnv(fen.split(' ').slice(0,3).join(' ')));
 }
 function openPlatformAccount(){
+  try{profileSet('gb.home.seen','1')}catch(e){}
+  renderHome();
   show('perfil');
   setTimeout(()=>{const u=$('#user');if(u)u.focus()},60);
+}
+function enterDashboard(){
+  try{profileSet('gb.home.seen','1')}catch(e){}
+  renderHome();
 }
 const CL={
   brilliant:{n:'Brilhante',s:'!!',c:'#1BACA6',t:'é um lance brilhante'},
@@ -210,6 +216,9 @@ addEventListener('popstate',()=>show(routeFromHash(),false));
 /* ---------- início ---------- */
 const HB=Board($('#hb'));
 HB.g=new Chess('r1bq1rk1/pp2bppp/2n1pn2/2pp4/3P1B2/2P1PN2/PP1NBPPP/R2Q1RK1 w - - 0 9');HB.last=['e1','g1'];HB.draw();
+const LB=Board($('#landing-board'));
+LB.g=new Chess('r1bq1rk1/pp2bppp/2n1pn2/2pp4/3P1B2/2P1PN2/PP1NBPPP/R2Q1RK1 w - - 0 9');LB.last=['e1','g1'];LB.draw();
+$('#landing-board').setAttribute('aria-label',IS_EN?'Sample analyzed game':'Exemplo de partida analisada');
 
 /* ---------- motor (Stockfish.js em Web Worker) ---------- */
 // Motor principal: Stockfish 17.1 (NNUE, WebAssembly, versão leve de 1 thread). Reserva: Stockfish 10 (asm.js).
@@ -2366,6 +2375,14 @@ if(LANG===null)$("#lang").hidden=false;
 /* home: muda quando uma conta de xadrez está conectada */
 function homeMode(){
   const a=P.cur,c=!!a;
+  let seen=false;try{seen=profileGet('gb.home.seen')==='1'}catch(e){}
+  const puzzleActivity=typeof Z!=='undefined'&&Z.log&&Z.log.length;
+  let storedActivity=false;
+  try{storedActivity=['gb.follow','gb.opn','gb.pack','gb.parrot','gb.active','gb'].some(k=>profileGet(k))}catch(e){}
+  const shouldLanding=!seen&&!c&&!P.accs.length&&!P.games.length&&!puzzleActivity&&!storedActivity;
+  const landing=$('#landing-home'),dashboard=$('#dashboard-home');
+  if(landing)landing.hidden=!shouldLanding;
+  if(dashboard)dashboard.hidden=shouldLanding;
   $("#hchip").hidden=!c;if(c)$("#hchip").textContent="✓ Conectado como "+a.name+" · "+PLN[a.pl];
   $("#hh1").textContent=c?"Bem-vindo de volta, "+a.name+".":"Cada partida perdida guarda uma lição.";
   $("#hlead").textContent=c?"Sua conta está conectada. Revise uma partida, treine aberturas ou resolva problemas táticos.":"Conecte seu usuário do Lichess ou do chess.com para importar partidas neste navegador. Não precisa criar uma conta Gambito nem informar sua senha.";
@@ -3164,6 +3181,25 @@ if(IS_EN){
   Object.assign(RP_ARCH.B,{n:"The Strategic Bishop",t:"A balance of planning and calculation, with medium-length games."});
   Object.assign(RP_ARCH.P,{n:"The Rising Pawn",t:"A base under construction: every adjustment here earns a lot of rating."});
   Object.assign(TR,{
+"Seu laboratório de xadrez":"Your chess laboratory","Transforme suas partidas em progresso.":"Turn your games into progress.","Exemplo de partida analisada":"Sample analyzed game",
+"O Gambito reúne análise com Stockfish, problemas táticos, treino de aberturas e estatísticas pessoais em um só lugar. Seus dados ficam no navegador e você decide quando sincronizar.":"Gambito brings Stockfish analysis, tactical puzzles, opening training and personal statistics together in one place. Your data stays in your browser and you decide when to sync.",
+"Conectar Lichess ou chess.com":"Connect Lichess or chess.com","Explorar o app":"Explore the app","Sem senha":"No password","Dados locais":"Local data","Análise privada":"Private analysis",
+"Exemplo de análise":"Analysis example","Veja o lance decisivo":"See the decisive move","O motor explica onde a vantagem mudou.":"The engine explains where the advantage changed.",
+"4 ferramentas":"4 tools","Uma rotina completa":"A complete routine","100% local":"100% local","Você controla seus dados":"You control your data","Sem cadastro":"No sign-up","Comece com seu usuário":"Start with your username",
+"O que você encontra":"What you’ll find","Uma plataforma para entender o seu xadrez.":"A platform to understand your chess.","Não é só um painel de números. Cada recurso aponta para uma ação concreta de treino.":"It is not only a numbers dashboard. Every feature points to a concrete training action.",
+"Análise de partidas":"Game analysis","Revise lance a lance, encontre erros recorrentes e veja a melhor continuação sugerida pelo Stockfish.":"Review move by move, find recurring mistakes and see the best continuation suggested by Stockfish.","Ver análise →":"See analysis →",
+"Problemas táticos":"Tactical puzzles","Treine categorias, níveis e temas com um catálogo offline pronto para uso.":"Train categories, levels and themes with an offline catalog ready to use.","Treinar táticas →":"Train tactics →",
+"Aberturas de memória":"Opening memory","Aprenda linhas, jogue de memória e reveja os lances que ainda não estão fixados.":"Learn lines, play from memory and review moves that are not yet fixed.","Treinar aberturas →":"Train openings →",
+"Estatísticas pessoais":"Personal statistics","Veja evolução, pontos fortes, padrões de erro e um plano de treino baseado no seu jogo.":"See progress, strengths, error patterns and a training plan based on your game.","Ver meu painel →":"See my dashboard →",
+"Como começar":"How to start","Do primeiro acesso ao treino em três passos.":"From first access to training in three steps.",
+"Conecte seu usuário":"Connect your username","Informe o nome do Lichess ou chess.com. O Gambito não pede senha.":"Enter your Lichess or chess.com username. Gambito never asks for your password.",
+"Importe suas partidas":"Import your games","O app salva as partidas recentes neste navegador e mostra seu desempenho.":"The app saves recent games in this browser and shows your performance.",
+"Analise e treine":"Analyze and train","Escolha uma partida, rode o Stockfish e siga as recomendações de treino.":"Pick a game, run Stockfish and follow the training recommendations.",
+"Exemplos reais de uso":"Real examples","Escolha uma rotina conforme o que você quer melhorar.":"Choose a routine based on what you want to improve.",
+"Perdeu uma partida por tempo?":"Lost a game on time?","Veja o saldo recente, identifique a fase mais fraca e revise a partida com o motor.":"Check recent results, identify your weakest phase and review the game with the engine.",
+"Repete o mesmo erro?":"Repeating the same mistake?","O relatório aponta padrões nas aberturas e sugere temas táticos para reforçar.":"The report finds opening patterns and suggests tactical themes to reinforce.",
+"Quer calcular mais rápido?":"Want to calculate faster?","Crie um pacote Parrot, repita o mesmo conjunto e acompanhe a queda do tempo.":"Create a Parrot pack, repeat the same set and track your time dropping.",
+"Comece agora":"Start now","Seu próximo avanço começa com uma partida.":"Your next improvement starts with a game.","Conecte uma conta ou explore o app com os dados locais do navegador.":"Connect an account or explore the app with local browser data.","Conectar conta":"Connect account","Entrar no app":"Enter the app",
 "Navegação principal":"Main navigation","Tabuleiro de exemplo":"Sample board","Quantidade de partidas na primeira importação":"Number of games on the first import","Ritmo do relatório":"Report time control","Quantidade de partidas":"Number of games","Ritmo":"Time control","Período":"Period","Critério":"Criterion","Resultado":"Result","Ritmo do gráfico":"Chart time control","Jogadores seguidos":"Followed players","Buscar adversário ou abertura":"Search opponent or opening","Início da partida":"Start of game","Lance anterior":"Previous move","Próximo lance":"Next move","Fim da partida":"End of game","Gráfico de vantagem da partida":"Game advantage chart","Profundidade da análise":"Analysis depth","PGN da partida":"Game PGN","Seções de problemas":"Puzzle sections","Relatório do jogador":"Player report","Seções do relatório":"Report sections","Linha da abertura":"Opening line","Modo de treino":"Training mode","Modo":"Mode","Lado":"Side","Precisão partida a partida":"Accuracy game by game","Escala de −10 a +10 peões":"Scale from −10 to +10 pawns","Rating médio dos problemas resolvidos":"Average rating of solved puzzles","Treinar esta categoria":"Train this category","Ver as partidas desta abertura":"See the games with this opening","Mais fortes (+50 ou mais)":"Stronger (+50 or more)","Mais fracos (−50 ou menos)":"Weaker (−50 or less)","Precisão":"Accuracy","Equilibrada":"Balanced","Rápida":"Fast","Profunda":"Deep",
 "Vitórias":"Wins","Empates":"Draws","Derrotas":"Losses","Desistência":"Resignation","Tempo":"Time","Empate":"Draw","Xeque-mate":"Checkmate","Outros":"Other",
 "Analisar pendentes":"Analyze pending","Pelo motor":"By engine","Pelo resultado":"By result","✓ Analisadas":"✓ Analyzed","Pendentes":"Pending","Todas":"All","Sugestões:":"Suggestions:","Anônimo":"Anonymous",
