@@ -67,7 +67,7 @@
     </div>
 
     <div class="landing-proof">
-      <div><b>4 ferramentas</b><span>Uma rotina completa</span></div>
+      <div><b>5 ferramentas</b><span>Uma rotina completa</span></div>
       <div><b>100% local</b><span>Você controla seus dados</span></div>
       <div><b>Sem cadastro</b><span>Comece com seu usuário</span></div>
     </div>
@@ -99,6 +99,58 @@
           <div><b>Estatísticas pessoais</b><p>Veja evolução, pontos fortes, padrões de erro e um plano de treino baseado no seu jogo.</p></div>
           <button class="landing-link" onclick="openPlatformAccount()">Ver meu painel →</button>
         </article>
+        <article class="landing-feature landing-report-feature">
+          <span class="landing-feature-icon" aria-hidden="true">✦</span>
+          <div><b>Relatório exclusivo</b><p>Um diagnóstico visual do seu jogo, com arquétipo, pontos fortes, padrões de erro e plano de treino personalizado.</p></div>
+          <button class="landing-link" onclick="openPlatformAccount()">Conhecer o relatório →</button>
+        </article>
+      </div>
+    </section>
+
+    <section class="landing-section landing-parrot-card">
+      <div class="landing-parrot-copy">
+        <span>Aprenda por repetição</span>
+        <h2>Método Parrot</h2>
+        <p>Resolva o mesmo conjunto de exercícios em novas tentativas. O objetivo é aumentar a precisão e reduzir o tempo, com score e histórico em cada pacote.</p>
+        <ul>
+          <li>Pacotes de 25, 50 ou 100 exercícios</li>
+          <li>Nível e tema escolhidos por você</li>
+          <li>Pacotes exclusivos de 50 exercícios baseados no seu relatório</li>
+        </ul>
+        <button class="btn" onclick="openPlatformAccount()">Criar meu pacote Parrot</button>
+      </div>
+      <div class="landing-parrot-art" aria-hidden="true">
+        <img src="./icons/parrot.svg" alt="">
+        <div><b>50</b><span>exercícios exclusivos</span></div>
+        <i>↓ tempo</i>
+      </div>
+    </section>
+
+    <section class="landing-section landing-benefits">
+      <div class="landing-section-head">
+        <span>Por que usar o Gambito</span>
+        <h2>Mais ferramentas, sem complicação.</h2>
+      </div>
+      <div class="landing-benefit-grid">
+        <article><b>Gratuito para começar</b><p>Use os recursos locais sem pagar para acessar o treino básico.</p></article>
+        <article><b>Roda direto na máquina</b><p>O Stockfish analisa no seu navegador. Seus dados não precisam ir para um servidor.</p></article>
+        <article><b>Conta opcional para salvar</b><p>Conecte uma conta Gambito para sincronizar progresso e continuar em outros dispositivos.</p></article>
+        <article><b>Mais de 13 mil problemas</b><p>Exercícios da base aberta do Lichess, distribuídos offline com o app.</p></article>
+        <article><b>Relatório feito para você</b><p>O diagnóstico usa suas partidas e transforma padrões em um plano de treino.</p></article>
+        <article><b>Progressão mensurável</b><p>Score, tempo, tentativas e histórico mostram se você está realmente evoluindo.</p></article>
+      </div>
+    </section>
+
+    <section class="landing-section landing-exclusive">
+      <div>
+        <span>Relatório exclusivo Gambito</span>
+        <h2>Seu jogo explicado em uma página.</h2>
+        <p>O relatório combina estatísticas, arquétipo, fase mais fraca, padrões de abertura e posições críticas. Depois, transforma a análise em um pacote Parrot exclusivo de 50 exercícios.</p>
+      </div>
+      <div class="landing-exclusive-card">
+        <div class="landing-exclusive-ring"><b>78</b><span>Índice Gambito</span></div>
+        <ul><li>Arquétipo e pontos fortes</li><li>Padrões de erro e posições críticas</li><li>Plano de treino personalizado</li><li>Pacote Parrot exclusivo de 50 exercícios</li></ul>
+        <button class="btn" onclick="openPlatformAccount()">Gerar meu relatório</button>
       </div>
     </section>
 
@@ -146,6 +198,8 @@
     </div>
     <div class="board" id="hb" role="img" aria-label="Tabuleiro de exemplo"></div>
   </div>
+
+  <div class="home-parrot" id="hparrot"></div>
 
   <div id="onb"></div>
   <div class="stack">

@@ -1732,7 +1732,16 @@ function renderHome(){
   $('#rt').innerHTML=a?ratingTiles(a):'';
   $('#gmsg').textContent=P.games.length?'Escolha uma partida para revisar.':'Suas últimas partidas aparecem aqui. Escolha uma para revisar.';
   $('#gl').innerHTML=P.games.slice(0,8).map(gameItem).join('');
+  renderHomeParrot();
   homeMode();
+}
+function renderHomeParrot(){
+  const el=$('#hparrot');if(!el)return;
+  const A=Z.wp,done=A?Object.keys(A.results).length:0,n=A?.ids.length||0;
+  const pct=n?Math.round(done/n*100):0;
+  const copy=A?(A.completedAt?(IS_EN?'Pack complete — repeat to improve your time.':'Pacote concluído — repita para melhorar seu tempo.'):(IS_EN?`${done}/${n} puzzles completed · attempt ${A.attempt}`:`${done}/${n} exercícios concluídos · tentativa ${A.attempt}`)):(IS_EN?'Learn by repetition. Repeat the same pack and reduce your time.':'Aprenda por repetição. Repita o mesmo conjunto e reduza seu tempo.');
+  const action=A?(A.completedAt?(IS_EN?'Repeat pack':'Repetir pacote'):(done?(IS_EN?'Continue pack':'Continuar pacote'):(IS_EN?'Start pack':'Começar pacote'))):(IS_EN?'Create pack':'Criar pacote');
+  el.innerHTML=`<article class="home-parrot-card"><img src="./icons/parrot.svg" alt="" aria-hidden="true"><div><b>${IS_EN?'Parrot method':'Método Parrot'}</b><span>${copy}</span></div><button class="btn" onclick="${A?'trainingPackStart()':"show('problemas');zView('train')"}">${action}</button>${A?`<div class="home-parrot-progress" aria-label="${pct}%"><i style="width:${pct}%"></i></div>`:''}</article>`;
 }
 /* ---------- guia de primeiro uso ---------- */
 function renderOnb(){
@@ -2322,6 +2331,7 @@ const TR={"Início":"Home","Perfil":"Profile","Seguindo":"Following","Análise":
 "Sem problemas com rating registrado.":"No puzzles with a recorded rating.",
 "Treinar problemas":"Train puzzles",
 "Método Parrot":"Parrot method","Aprenda por repetição. Repita o mesmo pacote e reduza seu tempo.":"Learn by repetition. Repeat the same pack and reduce your time.",
+"Pacote concluído — repita para melhorar seu tempo.":"Pack complete — repeat to improve your time.","exercícios concluídos · tentativa":"puzzles completed · attempt","Aprenda por repetição. Repita o mesmo conjunto e reduza seu tempo.":"Learn by repetition. Repeat the same set and reduce your time.",
 "Sair do treino":"Exit training","Pacote Parrot":"Parrot pack","Pacote concluído!":"Pack complete!","Voltar aos puzzles":"Back to puzzles","Progresso do pacote Parrot":"Parrot pack progress",
 "Escolher opções do pacote":"Choose pack options","Criar um pacote novo":"Create a new pack","Duração":"Length","25 · curto":"25 · short","50 · médio":"50 · medium","100 · longo":"100 · long",
 "Preparando pacote do dia…":"Preparing daily pack…","Pacote do dia pronto.":"Daily pack ready.","Iniciando análise…":"Starting analysis…",
@@ -2587,6 +2597,7 @@ function repBuild(){
   addPuzzleRec('mateIn2',IS_EN?'Practice finding forced mates in a few moves.':'Pratique combinações de mate em poucos lances.');
   addPuzzleRec('pawnEndgame',IS_EN?'Practice converting balanced positions into wins.':'Treine finais para converter posições equilibradas em vitórias.');
   const puzzleRecCards=puzzleRecs.slice(0,3).map((x,i)=>`<article class="rp-rec"><span class="rp-rec-n">0${i+1}</span><div><b>${esc(THN[x.cat]||x.cat)}</b><p>${esc(x.reason)}</p><button class="btn alt sm no-print" data-puzzle-cat="${x.cat}">${IS_EN?'Train':'Treinar'} ${esc(THN[x.cat]||x.cat)}</button></div></article>`).join('');
+  const reportParrot=`<div class="rp-parrot no-print"><img src="./icons/parrot.svg" alt="" aria-hidden="true"><div><b>${IS_EN?'Exclusive Parrot pack':'Pacote Parrot exclusivo'}</b><p>${IS_EN?'Turn the themes from this report into a 50-puzzle pack and repeat it to reduce your time.':'Transforme os temas deste relatório em um pacote de 50 exercícios e repita para reduzir seu tempo.'}</p></div><button class="btn sm" onclick="createReportParrot()">${IS_EN?'Create 50-puzzle pack':'Criar pacote de 50 exercícios'}</button></div>`;
   const goals=[];
   if(tl>0&&IX.clock<85)goals.push([`Derrotas por tempo`,`${tl}`,`${Math.max(0,tl-2)} ou menos`]);
   if(IX.start<85&&shortL>0)goals.push(['Derrotas em até 20 lances',`${shortL}`,`${Math.max(0,shortL-1)} ou menos`]);
@@ -2631,7 +2642,7 @@ function repBuild(){
   }).join('');
   const criticalSection=`<section class="rp-sec" id="rp-pdf-mistakes"><h2 class="rp-h"><span class="rp-n">!</span>${IS_EN?'Critical positions':'Posições críticas'}</h2><p class="rp-sub">${IS_EN?'Examples from your analyzed games where a move changed the estimated winning chances.':'Exemplos das partidas analisadas em que um lance alterou a chance estimada de vitória.'}</p>${criticalCards?`<div class="rp-mistakes">${criticalCards}</div>`:`<p class="mut">${an.length?(IS_EN?'No critical-move examples are available for these analyzed games.':'Não há exemplos de lances críticos disponíveis para estas partidas analisadas.'):(IS_EN?'Analyze games with Stockfish to include critical positions.':'Analise partidas com o Stockfish para incluir posições críticas.')}</p>`}${criticalPositionErrors?`<p class="rp-ins">${IS_EN?`${criticalPositionErrors} position(s) could not be reconstructed from their saved game data.`:`Não foi possível reconstruir ${criticalPositionErrors} posição(ões) a partir dos dados salvos das partidas.`}</p>`:''}</section>`;
   const d1=fmtDate(gs[0].t),d2=fmtDate(gs[N-1].t);
-  RP_LAST={name:a.name,pl:PLN[a.pl],sp:SPN[sp],N,sc:pc(sc),gi,tier:IS_EN?tr(tier):tier,key,col:AR.c,an:AR.n,r1,dR,bw,period:`${d1} – ${d2}`};
+  RP_LAST={name:a.name,pl:PLN[a.pl],sp:SPN[sp],N,sc:pc(sc),gi,tier:IS_EN?tr(tier):tier,key,col:AR.c,an:AR.n,r1,dR,bw,period:`${d1} – ${d2}`,puzzleCats:puzzleRecs.map(x=>x.cat)};
   return `<div class="rp">
   <div class="rp-tabs no-print" role="tablist" aria-label="Seções do relatório">${[['resumo','Resumo'],['desempenho','Desempenho'],['jogo','Seu jogo'],['ab','Aberturas'],['plano','Plano'],['all','Ver tudo']].map(([i,l],q)=>`<button type="button" role="tab" class="rp-tab${q===0?' on':''}" data-rt="${i}" aria-selected="${q===0}">${l}</button>`).join('')}</div>
   <div class="rp-pane" data-p="resumo"><div class="rp-cover" id="rp-resumo"><i class="wm p-w${key}"></i>
@@ -2640,7 +2651,7 @@ function repBuild(){
     <div class="rp-chips"><span>${PLN[a.pl]}</span><span>${SPN[sp]}</span><span>Amostra: ${N} partidas analisadas</span><span>${d1} – ${d2}</span><span>Gerado em ${fmtDate(Date.now())}</span></div>
     <div class="rp-cv"><div class="rp-score">${rpRing(gi,'#E0A43A','rgba(255,255,255,.18)')}<div><small>ÍNDICE GAMBITO</small><b>${tier}</b><span>${gi} de 100</span></div></div>
       <ul class="rp-head"><li><b>${pc(sc)}%</b> de pontuação em ${N} partidas${dR!=null?`, rating ${dR>0?'+':''}${dR}`:''}.</li><li>Ponto mais forte: <b>${top.n}</b> (${top.v}/100).</li><li>Maior oportunidade: <b>${low.n}</b> (${low.v}/100).</li></ul></div></div>
-  <section class="rp-sec rp-rec-sec" id="rp-rec"><h2 class="rp-h"><span class="rp-n">♞</span>Treino recomendado</h2><p class="rp-sub">Temas escolhidos a partir dos padrões observados nas suas partidas. Use como orientação, não como diagnóstico.</p><div class="rp-recs">${puzzleRecCards}</div></section>
+  <section class="rp-sec rp-rec-sec" id="rp-rec"><h2 class="rp-h"><span class="rp-n">♞</span>Treino recomendado</h2><p class="rp-sub">Temas escolhidos a partir dos padrões observados nas suas partidas. Use como orientação, não como diagnóstico.</p><div class="rp-recs">${puzzleRecCards}</div>${reportParrot}</section>
   ${cmp}
   <section class="rp-sec" id="rp-estilo"><h2 class="rp-h"><span class="rp-n">1</span>Seu estilo</h2>
     <div class="rp-arch" style="--ac:${AR.c}"><div class="rp-pc"><i class="p-w${key}"></i></div><div><small>ARQUÉTIPO</small><h3>${AR.n}</h3><p>${AR.t} Média de <b>${pc(avgMv)} lances</b> por partida.</p></div></div>
@@ -2855,6 +2866,44 @@ function trainingPackPicks(config){
     out.push(pool[index].id);
   }
   return out;
+}
+function trainingPackReportPicks(cats,count=50){
+  const selected=(cats||[]).filter(Boolean).slice(0,4);
+  const all=[...Z.db.values()].filter(p=>p&&p.id&&Number(p.r)>0).sort((a,b)=>Number(a.r)-Number(b.r)||a.id.localeCompare(b.id));
+  if(!all.length||!selected.length)return [];
+  const used=new Set(),out=[];
+  const take=(rows,n)=>{
+    if(!rows.length||!n)return;
+    const step=rows.length>1?(rows.length-1)/(n-1):0;
+    for(let i=0;i<n;i++){
+      const p=rows[Math.round(i*step)];
+      if(p&&!used.has(p.id)){used.add(p.id);out.push(p.id)}
+    }
+  };
+  const per=Math.ceil(count/selected.length);
+  selected.forEach(cat=>take(all.filter(p=>(p.th||[]).includes(cat)),per));
+  if(out.length<count)take(all.filter(p=>!used.has(p.id)),count-out.length);
+  return out.slice(0,count);
+}
+async function createReportParrot(){
+  const cats=RP_LAST?.puzzleCats||[];
+  if(!cats.length){appFeedback(IS_EN?'No report themes are available yet.':'Não há temas do relatório disponíveis ainda.','bad');return}
+  await Z.ready;
+  appFeedback(IS_EN?'Creating your exclusive 50-puzzle Parrot pack…':'Criando seu pacote exclusivo Parrot de 50 exercícios…','busy');
+  try{
+    await loadPuzzleCatalog();
+    const ids=trainingPackReportPicks(cats,50);
+    if(ids.length<50)throw new Error('Not enough report puzzles.');
+    Z.wp={id:'wp-report-'+Date.now(),config:{count:50,level:'mixed',theme:'report',reportCats:cats},ids,attempt:1,results:{},startedAt:Date.now(),completedAt:null};
+    if(!trainingPackSave())throw new Error('Could not save report pack.');
+    renderTrainingPack();renderHomeParrot();
+    closeReport();
+    show('parrot');
+    appFeedback(IS_EN?'Exclusive 50-puzzle pack ready.':'Pacote exclusivo de 50 exercícios pronto.','ok');
+  }catch(error){
+    console.error('Could not create report Parrot pack.',error);
+    appFeedback(IS_EN?'Could not create the report pack. Try another report.':'Não foi possível criar o pacote do relatório. Tente outro relatório.','bad');
+  }
 }
 async function trainingPackCreate(){
   const count=Number($('#wp-count')?.value||25),level=$('#wp-level')?.value||'mixed',theme=$('#wp-theme')?.value||'mix';
@@ -3194,6 +3243,12 @@ if(IS_EN){
   Object.assign(RP_ARCH.P,{n:"The Rising Pawn",t:"A base under construction: every adjustment here earns a lot of rating."});
   Object.assign(TR,{
 "Seu laboratório de xadrez":"Your chess laboratory","Transforme suas partidas em progresso.":"Turn your games into progress.","Exemplo de partida analisada":"Sample analyzed game",
+"5 ferramentas":"5 tools","Relatório exclusivo":"Exclusive report","Um diagnóstico visual do seu jogo, com arquétipo, pontos fortes, padrões de erro e plano de treino personalizado.":"A visual diagnosis of your game, with archetype, strengths, error patterns and a personalized training plan.","Conhecer o relatório →":"Explore the report →",
+"Aprenda por repetição":"Learn by repetition","Pacotes de 25, 50 ou 100 exercícios":"Packs of 25, 50 or 100 puzzles","Nível e tema escolhidos por você":"Level and theme chosen by you","Pacotes exclusivos de 50 exercícios baseados no seu relatório":"Exclusive 50-puzzle packs based on your report","Criar meu pacote Parrot":"Create my Parrot pack","exercícios exclusivos":"exclusive puzzles","↓ tempo":"↓ time",
+"Por que usar o Gambito":"Why use Gambito","Mais ferramentas, sem complicação.":"More tools, without complications.","Gratuito para começar":"Free to start","Use os recursos locais sem pagar para acessar o treino básico.":"Use local features without paying for basic training.","Roda direto na máquina":"Runs directly on your machine","O Stockfish analisa no seu navegador. Seus dados não precisam ir para um servidor.":"Stockfish analyzes in your browser. Your data does not need to go to a server.","Conta opcional para salvar":"Optional account to save","Conecte uma conta Gambito para sincronizar progresso e continuar em outros dispositivos.":"Connect a Gambito account to sync progress and continue on other devices.","Mais de 13 mil problemas":"Over 13,000 puzzles","Exercícios da base aberta do Lichess, distribuídos offline com o app.":"Puzzles from Lichess’s open database, distributed offline with the app.","Relatório feito para você":"A report made for you","O diagnóstico usa suas partidas e transforma padrões em um plano de treino.":"The diagnosis uses your games and turns patterns into a training plan.","Progressão mensurável":"Measurable progress","Score, tempo, tentativas e histórico mostram se você está realmente evoluindo.":"Score, time, attempts and history show whether you are truly improving.",
+"Relatório exclusivo Gambito":"Exclusive Gambito report","Seu jogo explicado em uma página.":"Your game explained on one page.","O relatório combina estatísticas, arquétipo, fase mais fraca, padrões de abertura e posições críticas. Depois, transforma a análise em um pacote Parrot exclusivo de 50 exercícios.":"The report combines statistics, archetype, weakest phase, opening patterns and critical positions. It then turns the analysis into an exclusive 50-puzzle Parrot pack.","Arquétipo e pontos fortes":"Archetype and strengths","Padrões de erro e posições críticas":"Error patterns and critical positions","Plano de treino personalizado":"Personalized training plan","Pacote Parrot exclusivo de 50 exercícios":"Exclusive 50-puzzle Parrot pack","Gerar meu relatório":"Generate my report",
+"Pacote Parrot exclusivo":"Exclusive Parrot pack","Transforme os temas deste relatório em um pacote de 50 exercícios e repita para reduzir seu tempo.":"Turn this report’s themes into a 50-puzzle pack and repeat it to reduce your time.","Criar pacote de 50 exercícios":"Create 50-puzzle pack",
+"Criando seu pacote exclusivo Parrot de 50 exercícios…":"Creating your exclusive 50-puzzle Parrot pack…","Pacote exclusivo de 50 exercícios pronto.":"Exclusive 50-puzzle pack ready.","Não foi possível criar o pacote do relatório. Tente outro relatório.":"Could not create the report pack. Try another report.",
 "O Gambito reúne análise com Stockfish, problemas táticos, treino de aberturas e estatísticas pessoais em um só lugar. Seus dados ficam no navegador e você decide quando sincronizar.":"Gambito brings Stockfish analysis, tactical puzzles, opening training and personal statistics together in one place. Your data stays in your browser and you decide when to sync.",
 "Conectar Lichess ou chess.com":"Connect Lichess or chess.com","Explorar o app":"Explore the app","Sem senha":"No password","Dados locais":"Local data","Análise privada":"Private analysis",
 "Criar conta Gambito":"Create Gambito account",
