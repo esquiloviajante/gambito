@@ -77,7 +77,7 @@ section{display:none}section.on{display:block}
 .landing-exclusive-card ul{display:grid;gap:7px;padding:0;margin:0 0 18px;list-style:none;color:#F3E9D6;font-size:13px}.landing-exclusive-card li::before{content:'✦';margin-right:8px;color:#E0A43A}
 .home-parrot{display:grid;gap:12px}
 .home-parrot{margin-bottom:22px}
-.home-parrot-card{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:14px;align-items:center;padding:18px;border:1.5px solid #D3A72A;border-radius:18px;background:#FFF8DA}
+.home-parrot-card{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:14px;align-items:center;padding:14px 16px;border:1.5px solid var(--line);border-radius:18px;background:#FFFCF5}
 .home-parrot-card img{width:58px;height:58px;object-fit:contain}.home-parrot-card b,.home-parrot-card span{display:block}.home-parrot-card span{margin-top:3px;color:#72501B;font-size:13px}.home-parrot-card .btn{white-space:nowrap}
 .home-parrot-progress{grid-column:2/-1;height:7px;border-radius:99px;background:rgba(114,80,27,.16);overflow:hidden}.home-parrot-progress i{display:block;height:100%;background:var(--brown);transition:width .2s ease}
 .landing-how{margin-top:12px;padding:30px;border-radius:22px;background:#EADBBF}
@@ -392,6 +392,17 @@ nav [data-t] .ic{display:none}
 #ob.done{box-shadow:0 0 0 5px var(--ok),0 0 34px 6px rgba(110,155,62,.55);transition:box-shadow .3s}
 @media(max-width:900px){nav{grid-template-columns:repeat(6,1fr)}nav [data-t]{font-size:11px}}
 @media(max-width:900px){.engine-panel{grid-template-columns:1fr}.engine-controls{grid-template-columns:1fr 1fr}.engine-controls .btn{grid-column:1/-1}.engine-status-head{align-items:flex-start}.engine-actions .btn{flex:1}}
+@media(max-width:600px){
+ #obar .engine-panel{width:100%;min-width:0;grid-template-columns:minmax(0,1fr);padding:14px 12px;gap:12px;border-radius:14px}
+ #obar .engine-panel-copy{min-width:0;text-align:left}
+ #obar .engine-panel-copy h2{font-size:22px}
+ #obar .engine-panel-copy p{font-size:13px}
+ #obar .engine-controls{width:100%;min-width:0;grid-template-columns:minmax(0,1fr);gap:10px}
+ #obar .engine-controls label{min-width:0;font-size:13px}
+ #obar .engine-controls select{width:100%;max-width:100%;min-height:44px}
+ #obar .engine-controls .btn{grid-column:auto;width:100%;min-height:46px}
+ #obar .engine-feedback{padding-top:2px}
+}
 
 /* correções mobile: botões das aberturas, rolagem sobre o tabuleiro */
 .oact{display:flex;flex-wrap:wrap;gap:8px}

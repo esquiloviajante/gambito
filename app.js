@@ -2214,6 +2214,13 @@ function engineStart(choice='normal',level='600'){
   }
   O.fb=[IS_EN?'Your turn. Play this opening against the engine.':'Sua vez. Jogue esta abertura contra o motor.', ''];
   oRenderEngine();
+  requestAnimationFrame(()=>{
+    const board=$('#ob');
+    if(!board)return;
+    board.scrollIntoView({behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth',block:'center'});
+    const square=board.querySelector('.sq[tabindex="0"]');
+    if(square)square.focus({preventScroll:true});
+  });
   appFeedback(IS_EN?'Engine game ready.':'Partida contra o motor pronta.','ok');
 }
 function toggleEngineFeedback(enabled){
