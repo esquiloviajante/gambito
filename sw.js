@@ -1,5 +1,5 @@
 // Service worker do Gambito. Para forçar atualização nos aparelhos, aumente a versão.
-const V='gambito-v35';
+const V='gambito-v36';
 const SHELL=['./','index.html','app.js','cloud.js','supabase-config.js','styles.css','manifest.json','icons/icon-192.png','icons/icon-512.png','icons/icon-maskable-512.png','icons/apple-touch-icon.png','icons/parrot.svg'];
 const SHELL_URLS=new Set(SHELL.map(path=>new URL(path,self.registration.scope).pathname));
 const SHELL_FETCH_TIMEOUT=4000;

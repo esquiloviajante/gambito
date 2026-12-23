@@ -419,6 +419,9 @@ nav [data-t] .ic{display:none}
 .engine-status-card{display:grid;gap:10px;padding:14px;border:1.5px solid #C98E1A;border-radius:16px;background:#E0A43A;color:#2A1B12}
 .engine-status-head{display:flex;justify-content:space-between;gap:12px;align-items:center}.engine-status-head>div>span,.engine-status-head>div>b{display:block}.engine-status-head>div>span{color:var(--mut);font-size:11px;text-transform:uppercase;letter-spacing:.08em}.engine-status-head>div>b{font-size:15px}.engine-count{color:#72501B;font-size:12px;font-weight:700}
 .engine-status-card .fb{margin:0;min-height:42px}.engine-actions{display:flex;gap:8px;flex-wrap:wrap}
+.engine-icon-btn{width:40px;height:40px;border:1.5px solid #72501B;border-radius:10px;background:#FFF8DA;color:#2A1B12;font-size:22px;font-weight:800;cursor:pointer}.engine-icon-btn:disabled{opacity:.45;cursor:default}
+.engine-eval{display:grid;grid-template-columns:auto minmax(0,1fr);gap:10px;align-items:center;font-size:12px;font-weight:700;color:#5C3D2B}
+.engine-eval-track{position:relative;height:13px;border-radius:99px;background:#2A1B12;overflow:hidden}.engine-eval-track i{display:block;height:100%;background:#F3E9D6;transition:width .25s ease}.engine-eval-track b{position:absolute;inset:0;display:grid;place-items:center;color:#2A1B12;font-size:10px;mix-blend-mode:difference;color:#fff}
 .engine-feedback-banner{margin-top:10px;padding:10px 12px;border-radius:12px;background:#F8F2E5;border-left:5px solid #7A5233;font-weight:700;color:#2A1B12}
 .engine-feedback-banner.ok{background:#DDE8CF;border-left-color:#4F6B3A;color:#4F6B3A}
 .engine-feedback-banner.bad{background:#F1D5CF;border-left-color:#A3392B;color:#A3392B}
@@ -431,18 +434,25 @@ nav [data-t] .ic{display:none}
 .opening-choice-card:hover{background:#FFF8DA;transform:translateY(-1px)}
 .opening-choice-card>span{width:48px;height:48px;border-radius:14px;display:grid;place-items:center;background:var(--oc);color:#fff;font-size:24px}
 .opening-choice-card b{display:block;font-size:18px}.opening-choice-card p{margin:4px 0 0;color:var(--mut);font-size:13px}.opening-choice-card i{color:var(--oc);font-style:normal;font-size:22px}
-.opening-engine-page{min-height:calc(100vh - 70px);padding:26px 22px 80px;background:linear-gradient(145deg,#211710,#3A2519 55%,#251914);color:var(--cream)}
+.opening-engine-page{min-height:calc(100vh - 70px);padding:26px 22px 80px;background:var(--bg);color:var(--ink)}
 .opening-engine-page #opening-engine-work{max-width:1160px;margin:0 auto}
-.opening-engine-page .obn{background:#2A1B12;border-left-color:#E0A43A}
-.opening-engine-page .pz{background:#2A1B12;border:1px solid #7A5233;color:var(--cream)}
-.opening-engine-page .engine-panel{background:#E0A43A;border-color:#C98E1A;color:#2A1B12}
+.opening-engine-page .obn{background:var(--brown);border-left-color:var(--gold)}
+.opening-engine-page .pz{background:#FFFCF5;border:1px solid var(--line);color:var(--ink)}
+.opening-engine-page .engine-panel{background:#F5D76E;border-color:#C99A55;color:#2A1B12}
 .opening-engine-page .engine-panel-copy>span,.opening-engine-page .engine-status-head>div>span{color:#72501B}
 .opening-engine-page .engine-panel p,.opening-engine-page .engine-controls label,.opening-engine-page .engine-feedback{color:#5C3D2B}
-.opening-engine-page .engine-status-card{background:#E0A43A;border-color:#C98E1A;color:#2A1B12}
+.opening-engine-page .engine-status-card{background:#F5D76E;border-color:#C99A55;color:#2A1B12}
 .opening-engine-page .engine-status-head>div>b,.opening-engine-page .engine-count{color:#2A1B12}
 .opening-engine-page .engine-status-card .fb{background:#FFF8DA;color:#2A1B12}
 .opening-engine-page .engine-actions .btn.alt{color:#2A1B12;border-color:#72501B}
 @media(max-width:700px){.opening-choice-grid{grid-template-columns:1fr}.opening-engine-page{padding:16px 12px calc(96px + env(safe-area-inset-bottom,0px))}.opening-choice-card{padding:14px}}
+@media(max-width:600px){
+ .engine-status-card{padding:12px}
+ .engine-status-head{align-items:flex-start}
+ .engine-actions{display:grid;grid-template-columns:40px 1fr 1fr}
+ .engine-actions .btn{width:100%;padding-left:8px;padding-right:8px}
+ .engine-eval{grid-template-columns:1fr}
+}
 
 /* idioma e home conectada */
 .lgb{background:var(--br3);color:var(--cream);border:0;border-radius:99px;padding:6px 12px;font-size:13px;font-weight:700;cursor:pointer;white-space:nowrap}
