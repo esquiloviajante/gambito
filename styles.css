@@ -290,7 +290,7 @@ button.pf-op:hover,button.pf-op.on{background:#EADBBF}
 .zk b{display:block;font-family:'Young Serif',serif;font-weight:400;font-size:28px;line-height:1.15}
 .pf-pill small{opacity:.7;margin-left:6px;font-size:12px}
 .pf-chip{display:flex;gap:12px;align-items:center;flex-wrap:wrap;background:#EADBBF;border-radius:10px;padding:10px 14px;margin-top:12px}
-footer{max-width:1160px;margin:0 auto;padding:0 22px 40px;color:var(--mut);font-size:13px}
+footer{max-width:1160px;margin:0 auto;padding:0 22px 40px;color:var(--mut);font-size:13px;line-height:1.55;overflow-wrap:anywhere}
 footer a{color:inherit;text-underline-offset:3px}
 .legal-page{max-width:900px;margin:0 auto 30px;padding:0 22px}
 .legal-page h1{margin-top:0;font-size:clamp(30px,5vw,42px)}
@@ -369,6 +369,7 @@ nav [data-t] .ic{display:none}
  nav [data-t]{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;min-height:54px;padding:6px 2px;font-size:12px;line-height:1.1;min-width:0}
  nav [data-t] .ic{display:block}
  main{padding-bottom:calc(96px + env(safe-area-inset-bottom,0px))}
+ footer{padding:0 14px calc(112px + env(safe-area-inset-bottom,0px));text-align:center}
  .pz-act #pnext{position:fixed;right:14px;bottom:calc(68px + env(safe-area-inset-bottom,0px));z-index:31;width:min(52vw,220px);min-height:50px;justify-content:center;box-shadow:0 6px 20px rgba(42,27,18,.28)}
 }
 
@@ -390,16 +391,20 @@ nav [data-t] .ic{display:none}
 #ob.shake{animation:shake .38s}
 #ob.done{box-shadow:0 0 0 5px var(--ok),0 0 34px 6px rgba(110,155,62,.55);transition:box-shadow .3s}
 @media(max-width:900px){nav{grid-template-columns:repeat(6,1fr)}nav [data-t]{font-size:11px}}
-@media(max-width:900px){.engine-panel{grid-template-columns:1fr}.engine-controls{grid-template-columns:1fr 1fr}.engine-controls .btn{grid-column:1/-1}}
+@media(max-width:900px){.engine-panel{grid-template-columns:1fr}.engine-controls{grid-template-columns:1fr 1fr}.engine-controls .btn{grid-column:1/-1}.engine-status-head{align-items:flex-start}.engine-actions .btn{flex:1}}
 
 /* correções mobile: botões das aberturas, rolagem sobre o tabuleiro */
 .oact{display:flex;flex-wrap:wrap;gap:8px}
 .oact .btn{white-space:normal}
-.engine-panel{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:16px;align-items:end;padding:16px;border:1.5px solid #D3A72A;border-radius:16px;background:#FFF8DA}
+.engine-panel{display:grid;grid-template-columns:minmax(0,1fr) minmax(420px,1.6fr);gap:16px;align-items:end;padding:16px;border:1.5px solid #D3A72A;border-radius:16px;background:#FFF8DA}
+.engine-panel-copy>span{display:block;margin-bottom:4px;color:#72501B;font-size:11px;font-weight:800;letter-spacing:.1em;text-transform:uppercase}
 .engine-panel h2{margin:0 0 4px}.engine-panel p{margin:0}
 .engine-controls{display:grid;grid-template-columns:minmax(150px,1fr) minmax(130px,.7fr) auto;gap:8px;align-items:end}
 .engine-controls label{display:grid;gap:4px;color:var(--mut);font-size:12px;font-weight:700}.engine-controls select{width:100%;min-width:0}
-.engine-status{display:flex;justify-content:space-between;gap:10px;align-items:center;margin:10px 0;padding:10px 12px;border-radius:12px;background:#FFF8DA;border:1px solid #D3A72A;font-size:13px}.engine-status span{color:var(--mut)}
+.engine-feedback{grid-column:1/-1;display:flex;align-items:center;gap:8px;color:var(--mut);font-size:13px;font-weight:600}.engine-feedback input{width:18px;height:18px;accent-color:#72501B}
+.engine-status-card{display:grid;gap:10px;padding:14px;border:1.5px solid #D3A72A;border-radius:16px;background:#FFF8DA}
+.engine-status-head{display:flex;justify-content:space-between;gap:12px;align-items:center}.engine-status-head>div>span,.engine-status-head>div>b{display:block}.engine-status-head>div>span{color:var(--mut);font-size:11px;text-transform:uppercase;letter-spacing:.08em}.engine-status-head>div>b{font-size:15px}.engine-count{color:#72501B;font-size:12px;font-weight:700}
+.engine-status-card .fb{margin:0;min-height:42px}.engine-actions{display:flex;gap:8px;flex-wrap:wrap}
 #aberturas .stack>*,#aberturas .an>*,#opanel{min-width:0}
 .obn{min-width:0;overflow-wrap:anywhere}
 

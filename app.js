@@ -2203,7 +2203,8 @@ function engineStart(choice='normal',level='600'){
     const available=ids.map(id=>OPS.find(x=>x.id===id)).filter(Boolean);
     op=available.length?available[Math.floor(Math.random()*available.length)]:null;
   }
-  Object.assign(O,{mode:'engine',op,ply:0,errs:0,miss:0,lock:false,done:false,answered:false,pick:-1,fb:null,engine:{choice,level:+level,op,side:op?.s||'w',moves:0}});
+  const previousFeedback=O.engine?.feedback!==false;
+  Object.assign(O,{mode:'engine',op,ply:0,errs:0,miss:0,lock:false,done:false,answered:false,pick:-1,fb:null,engine:{choice,level:+level,op,side:op?.s||'w',moves:0,feedback:previousFeedback}});
   OB.g=new Chess();OB.flip=O.engine.side==='b';OB.sel=null;OB.moves=[];OB.last=null;OB.hint=null;OB.mark=null;OB.badge=null;OB.pend=null;OB.lock=false;
   $("#ob").classList.remove("done","shake");
   if(op){
@@ -2215,6 +2216,14 @@ function engineStart(choice='normal',level='600'){
   oRenderEngine();
   appFeedback(IS_EN?'Engine game ready.':'Partida contra o motor pronta.','ok');
 }
+function toggleEngineFeedback(enabled){
+  if(!O.engine)return;
+  O.engine.feedback=Boolean(enabled);
+  O.fb=O.engine.feedback
+    ?[IS_EN?'Engine feedback is on.':'Feedback do motor ativado.','']
+    :[IS_EN?'Engine feedback is off.':'Feedback do motor desativado.',''];
+  oRenderEngine();
+}
 async function engineReply(){
   const e=O.engine;if(!e||O.mode!=='engine'||O.done)return;
   O.lock=true;OB.lock=true;O.fb=[IS_EN?'The engine is thinking…':'O motor está pensando…',''];oRenderEngine();
@@ -2223,7 +2232,9 @@ async function engineReply(){
     const uci=result?.r?.pv?.split(' ')[0];
     if(!uci||!mv(OB.g,uci))throw new Error('The engine did not return a legal move.');
     const m=OB.g.history({verbose:true}).slice(-1)[0];OB.last=[m.from,m.to];
-    e.moves++;O.lock=false;OB.lock=false;O.fb=[IS_EN?'Your turn.':'Sua vez.',''];oRenderEngine();
+    e.moves++;O.lock=false;OB.lock=false;
+    O.fb=e.feedback?[IS_EN?`Engine played ${m.san}. Your turn.`:`O motor jogou ${m.san}. Sua vez.`,'']:[IS_EN?'Your turn.':'Sua vez.',''];
+    oRenderEngine();
     if(OB.g.game_over()){O.done=true;OB.lock=true;O.fb=[IS_EN?'Game complete.':'Partida concluída.','ok'];oRenderEngine()}
   }catch(error){
     console.error('Could not get engine move.',error);O.lock=false;OB.lock=false;
@@ -2233,7 +2244,7 @@ async function engineReply(){
 function engineMove(m){
   if(!O.engine||O.lock||O.done)return;
   const move=OB.g.move(m);if(!move)return;
-  OB.last=[move.from,move.to];OB.sel=null;OB.moves=[];O.engine.moves++;oFlash(move.to,true);
+  OB.last=[move.from,move.to];OB.sel=null;OB.moves=[];OB.draw();
   if(OB.g.game_over()){O.done=true;OB.lock=true;O.fb=[IS_EN?'Game complete.':'Partida concluída.','ok'];oRenderEngine();return}
   engineReply();
 }
@@ -2361,9 +2372,10 @@ function oRenderEngine(){
   const e=O.engine||{},op=e.op;
   const choiceOptions=ENGINE_CHOICES.map(([v,l])=>`<option value="${v}"${e.choice===v?' selected':''}>${esc(IS_EN?({normal:'No specific opening (normal game)',queenPawn:'Queen-pawn family',qgd:"Queen's Gambit Declined",qga:"Queen's Gambit Accepted",london:'London System',italian:'Italian Game',sicilian:'Sicilian / Najdorf',french:'French Defense',caro:'Caro-Kann',indian:'Indian defenses',english:'English Opening',king:"King's pawn attacks"})[v]:l)}</option>`).join('');
   const levelOptions=ENGINE_LEVELS.map(([v,l])=>`<option value="${v}"${String(e.level||600)===v?' selected':''}>${esc(IS_EN?({250:'Beginner',600:'Intermediate',1500:'Advanced'})[v]:l)}</option>`).join('');
-  $("#oname").innerHTML=`<div class="obk"><span class="obs">${IS_EN?'Play against engine':'Jogue contra o motor'}</span><span class="obs">${esc(op?oN(op):IS_EN?'Normal game':'Partida normal')}</span></div><h2 class="obt">${op?esc(oN(op)):IS_EN?'Open game':'Partida livre'}</h2><p class="obi">${IS_EN?'Choose an opening family or a specific opening, then practice from a position ready for your moves.':'Escolha uma família ou uma abertura específica e pratique a partir de uma posição pronta para seus lances.'}</p>`;
-  $("#opanel").innerHTML=`<div class="fb ${O.fb?.[1]||''}" role="status" aria-live="polite">${esc(O.fb?.[0]||'')}</div><div class="engine-status"><b>${IS_EN?'Engine moves':'Lances do motor'}: ${e.moves||0}</b><span>${IS_EN?'The engine uses your selected level.':'O motor usa o nível escolhido.'}</span></div><div class="oact"><button class="btn alt" onclick="engineStart($('#engine-choice').value,$('#engine-level').value)">Nova partida</button><button class="btn" onclick="engineStart($('#engine-choice').value,$('#engine-level').value)">Reiniciar</button><button class="btn alt" onclick="oMode('learn')">${IS_EN?'Back to opening training':'Voltar ao treino de aberturas'}</button></div>`;
-  $("#obar").innerHTML=`<div class="engine-panel"><div><h2>${IS_EN?'Play against the engine':'Jogar contra o motor'}</h2><p class="mut">${IS_EN?'Choose a family, a specific opening or a normal game.':'Escolha uma família, uma abertura específica ou uma partida normal.'}</p></div><div class="engine-controls"><label>${IS_EN?'Opening':'Abertura'}<select id="engine-choice">${choiceOptions}</select></label><label>${IS_EN?'Bot level':'Nível do bot'}<select id="engine-level">${levelOptions}</select></label><button class="btn" onclick="engineStart($('#engine-choice').value,$('#engine-level').value)">${IS_EN?'Start game':'Começar partida'}</button></div></div>`;
+  $("#oname").innerHTML=`<div class="obk"><span class="obs">${IS_EN?'Play against engine':'Jogue contra o motor'}</span><span class="obs">${esc(op?oN(op):IS_EN?'Normal game':'Partida normal')}</span></div><h2 class="obt">${op?esc(oN(op)):IS_EN?'Open game':'Partida livre'}</h2><p class="obi">${IS_EN?'Play the opening from a position ready for your moves.':'Pratique a abertura a partir de uma posição pronta para seus lances.'}</p>`;
+  const feedbackOn=e.feedback!==false;
+  $("#opanel").innerHTML=`<div class="engine-status-card"><div class="engine-status-head"><div><span>${IS_EN?'Current game':'Partida atual'}</span><b>${esc(op?oN(op):IS_EN?'Normal game':'Partida normal')}</b></div><span class="engine-count">${e.moves||0} ${IS_EN?'engine moves':'lances do motor'}</span></div><div class="fb ${O.fb?.[1]||''}" role="status" aria-live="polite">${esc(O.fb?.[0]||'')}</div><div class="engine-actions"><button class="btn alt sm" onclick="engineStart($('#engine-choice').value,$('#engine-level').value)">${IS_EN?'Restart':'Reiniciar'}</button><button class="btn alt sm" onclick="oMode('learn')">${IS_EN?'Back to opening training':'Voltar ao treino'}</button></div></div>`;
+  $("#obar").innerHTML=`<div class="engine-panel"><div class="engine-panel-copy"><span>${IS_EN?'Engine game':'Partida contra o motor'}</span><h2>${IS_EN?'Choose your training':'Escolha seu treino'}</h2><p class="mut">${IS_EN?'Select an opening and a bot level. The board is ready to play.':'Selecione uma abertura e o nível do bot. O tabuleiro está pronto.'}</p></div><div class="engine-controls"><label>${IS_EN?'Opening':'Abertura'}<select id="engine-choice">${choiceOptions}</select></label><label>${IS_EN?'Bot level':'Nível do bot'}<select id="engine-level">${levelOptions}</select></label><button class="btn" onclick="engineStart($('#engine-choice').value,$('#engine-level').value)">${IS_EN?'Start game':'Começar partida'}</button></div><label class="engine-feedback"><input type="checkbox" ${feedbackOn?'checked':''} onchange="toggleEngineFeedback(this.checked)"><span>${IS_EN?'Show engine feedback':'Mostrar feedback do motor'}</span></label></div>`;
 }
 
 /* =====================================================================
@@ -3426,6 +3438,8 @@ if(IS_EN){
 "Conectar depois e explorar localmente":"Connect later and explore locally","Seguro:":"Safe:","o Gambito pede apenas o nome de usuário, nunca sua senha.":"Gambito only asks for your username, never your password.","As partidas públicas são importadas e ficam armazenadas neste navegador.":"Public games are imported and stored in this browser.","Você pode remover a conta ou exportar um backup a qualquer momento.":"You can remove the account or export a backup at any time.",
 "Exploração local ativada. Você pode conectar depois no Perfil.":"Local exploration enabled. You can connect later from Profile.",
 "Jogar contra o motor":"Play against the engine","Jogue contra o motor":"Play against the engine","Partida normal":"Normal game","Partida livre":"Open game","Sua vez. Jogue esta abertura contra o motor.":"Your turn. Play this opening against the engine.","O motor está pensando…":"The engine is thinking…","Sua vez.":"Your turn.","O motor não conseguiu jogar. Tente novamente.":"The engine could not move. Try again.","Partida concluída.":"Game complete.","Nova partida":"New game","Reiniciar":"Restart","Voltar ao treino de aberturas":"Back to opening training","Abertura":"Opening","Nível do bot":"Bot level","Começar partida":"Start game","Iniciante":"Beginner","Intermediário":"Intermediate","Avançado":"Advanced","Sem abertura específica (partida normal)":"No specific opening (normal game)","Família peão da dama":"Queen-pawn family","Gambito da Dama Recusado":"Queen's Gambit Declined","Gambito da Dama Aceito":"Queen's Gambit Accepted","Sistema Londres":"London System","Abertura Italiana":"Italian Game","Siciliana / Najdorf":"Sicilian / Najdorf","Defesa Francesa":"French Defense","Caro-Kann":"Caro-Kann","Defesas indianas":"Indian defenses","Abertura Inglesa":"English Opening","Ataques com peão do rei":"King's pawn attacks",
+"Partida atual":"Current game","lances do motor":"engine moves","Mostrar feedback do motor":"Show engine feedback","Escolha seu treino":"Choose your training","Selecione uma abertura e o nível do bot. O tabuleiro está pronto.":"Select an opening and a bot level. The board is ready to play.","Voltar ao treino":"Back to training",
+"Feedback do motor ativado.":"Engine feedback is on.","Feedback do motor desativado.":"Engine feedback is off.",
 "Filtre por categoria":"Filter by category","Role para ver mais":"Swipe to see more",
 "Criar conta Gambito":"Create Gambito account",
 "Exemplo de análise":"Analysis example","Veja o lance decisivo":"See the decisive move","O motor explica onde a vantagem mudou.":"The engine explains where the advantage changed.",
