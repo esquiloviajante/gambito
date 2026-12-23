@@ -203,7 +203,7 @@ function Board(el,onMove){
   el.addEventListener('pointercancel',e=>end(e,true));
   return b;
 }
-const ROUTES=new Set(['inicio','perfil','seguindo','analise','problemas','aberturas','parrot','privacidade','termos']);
+const ROUTES=new Set(['inicio','perfil','seguindo','analise','problemas','aberturas','opening-study','opening-engine','parrot','privacidade','termos']);
 function routeFromHash(){
   const route=location.hash.startsWith('#/')?location.hash.slice(2):'';
   return ROUTES.has(route)?route:'inicio';
@@ -216,20 +216,31 @@ function parrotUnmount(){
   const work=$('#puzzle-work'),home=$('#puzzle-work-home');
   if(work&&home&&work.parentElement!==home)home.append(work);
 }
+function openingMount(t){
+  const work=$('#opening-work'),home=$('#opening-work-home');
+  const host=t==='opening-study'?$('#opening-study-work'):t==='opening-engine'?$('#opening-engine-work'):home;
+  if(work&&host&&work.parentElement!==host)host.append(work);
+  if(home)home.hidden=t==='aberturas';
+}
 function show(t,updateRoute=true){
   if(!ROUTES.has(t))return;
-  if(!ACCESS.ready&&t!== 'inicio'&&t!== 'perfil')t='inicio';
   if(ACCESS.ready&&!ACCESS.unlocked&&t!== 'inicio'&&t!== 'perfil')t='inicio';
   const wasParrot=$('#parrot')?.classList.contains('on');
   if(t==='parrot')parrotMount();
   else if(wasParrot)parrotUnmount();
+  const wasOpening=$('#opening-study')?.classList.contains('on')||$('#opening-engine')?.classList.contains('on');
+  if(t==='aberturas'||t==='opening-study'||t==='opening-engine')openingMount(t);
+  else if(wasOpening)openingMount('aberturas');
   if(updateRoute&&location.hash!==`#/${t}`)history.pushState({route:t},'','#/'+t);
   document.querySelectorAll('section').forEach(s=>s.classList.toggle('on',s.id===t));
-  document.querySelectorAll('nav [data-t]').forEach(b=>{const on=b.dataset.t===t;b.classList.toggle('on',on);if(on)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')});
+  const active=t==='opening-study'||t==='opening-engine'?'aberturas':t;
+  document.querySelectorAll('nav [data-t]').forEach(b=>{const on=b.dataset.t===active;b.classList.toggle('on',on);if(on)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')});
   scrollTo(0,0);
   if(t==='analise'){if(A.v)showV();else go(A.i)}
   if(t==='inicio')renderOnb();
-  if(t==='aberturas')oOpen();
+  if(t==='aberturas')renderOpeningChoice();
+  if(t==='opening-study'){if(!['learn','mem','quiz'].includes(O.mode))O.mode='learn';oOpen()}
+  if(t==='opening-engine')engineStart();
   if(t==='seguindo'){renderF();if(F.cur&&!F.cache[F.cur])loadF(F.cur)}
   if(t==='parrot'&&Z.mode==='new'&&Z.wp&&!Z.wp.completedAt){Z.mode='packtrain';nextZ()}
 }
@@ -398,6 +409,7 @@ function userMove(m){
   }
   const v=A.v,g=new Chess(v.f[v.i]),mm=g.move({from:m.from,to:m.to,promotion:m.promotion});
   if(!mm)return;
+  pieceSound(true);
   v.h.push(mm);v.f.push(g.fen());v.i=v.f.length-1;showV();
 }
 function step(d){
@@ -572,10 +584,11 @@ function attempt(m){
     if(mate){PB.last=[m.from,m.to];return finish()}
     g.undo();PB.sel=null;PB.moves=[];PB.draw();
     if(!pz.fail){pz.fail=true;streak=0;$('#stk').textContent=0}
-    flash(m.to,false);
+    pieceSound(false);flash(m.to,false);
     return say('Esse não é o lance. Tente de novo.','bad');
   }
   g.move(m);PB.last=[m.from,m.to];PB.hint=null;PB.sel=null;PB.moves=[];pz.s++;flash(m.to,true);
+  pieceSound(true);
   if(pz.s>=pz.sol.length){PB.draw();return finish()}
   PB.lock=true;PB.draw();say('Correto, continue.','ok');
   setTimeout(()=>{
@@ -1374,16 +1387,18 @@ $('#imf').onchange=async e=>{
 /* ---------- análises salvas ---------- */
 const packE=e=>e?{cp:e.cp,mate:e.mate,final:e.final,pv:(e.pv||'').split(' ').slice(0,5).join(' '),alt:e.alt||null}:null;
 function summarize(a,col){
-  const mine=col==='b'?1:0,ph={o:{n:0,l:0},m:{n:0,l:0},e:{n:0,l:0}},cnt={},crit=[];let n=0,sum=0;
+  const mine=col==='b'?1:0,ph={o:{n:0,l:0},m:{n:0,l:0},e:{n:0,l:0}},cnt={},crit=[];let n=0,sumLoss=0;
   a.h.forEach((m,k)=>{
     if(k%2!==mine)return;const r=clsOf(k,a);if(!r)return;
     cnt[r.c]=(cnt[r.c]||0)+1;if(r.c==='book')return;
-    n++;sum+=r.acc;
+    n++;sumLoss+=r.loss;
     const p=k<20?'o':k<60?'m':'e';ph[p].n++;ph[p].l+=r.loss;
     if(r.c==='blunder'||r.c==='mistake')crit.push({ply:k+1,loss:Math.round(r.loss),san:m.san,best:r.best?san(a.f[k],r.best,1):'',c:r.c});
   });
   crit.sort((x,y)=>y.loss-x.loss);
-  return {accuracy:n?sum/n:null,n,cnt,ph,crit:crit.slice(0,5)};
+  const avgLoss=n?sumLoss/n:0;
+  const accuracy=n?Math.max(0,Math.min(100,103.1668*Math.exp(-0.04354*avgLoss)-3.1669)):null;
+  return {accuracy,n,cnt,ph,crit:crit.slice(0,5)};
 }
 async function saveReview(a){
   const m=a.meta;if(!m||!m.gid||!P.cur||m.acc!==P.cur.id)return;
@@ -1624,7 +1639,7 @@ function opmHtml(gs,M){
   const nAn=gs.filter(g=>P.an.has(g.id)).length,pct=v=>Math.round(v);
   let body='';
   if(tab==='eng'){
-    const rec=rows.filter(r=>r.x.ln>=2&&r.x.loss/r.x.ln>=5).sort((a,b)=>b.x.loss-a.x.loss).slice(0,8);
+    const rec=rows.filter(r=>r.x.n>=2&&r.x.ln>=2&&r.x.loss/r.x.ln>=5).sort((a,b)=>b.x.loss-a.x.loss).slice(0,8);
     const one=rows.filter(r=>r.x.ln===1&&r.x.loss>=15).sort((a,b)=>b.x.loss-a.x.loss).slice(0,4);
     const cl=l=>l>20?'blunder':l>10?'mistake':'inacc';
     if(!nAn)body=`<p class="mut">Nenhuma partida analisada neste filtro. Use "Analisar pendentes" em Qualidade de jogo (logo acima): o Stockfish revisa suas partidas e aqui aparecem os lances ruins que você repete nas 12 primeiras jogadas.</p>`;
@@ -1665,11 +1680,17 @@ function renderAccs(){
   $('#user').disabled=P.busy||P.connecting;
   $('#plat').disabled=P.busy||P.connecting;
   $('#imp').disabled=P.busy||P.connecting;
+  const details=$('#accounts-card'),add=$('#pf-add-account-row');
+  if(details)details.open=!P.cur;
+  if(add)add.hidden=!P.cur;
+}
+function openAccountsCard(){
+  const details=$('#accounts-card');if(details){details.open=true;details.scrollIntoView({behavior:'smooth',block:'start'})}
 }
 /* ---------- o que treinar agora ---------- */
 function opmCalc(M){
   const rows=[];M.forEach(e=>e.mv.forEach(x=>rows.push({e,x})));
-  const rec=rows.filter(r=>r.x.ln>=2&&r.x.loss/r.x.ln>=5).sort((a,b)=>b.x.loss-a.x.loss);
+  const rec=rows.filter(r=>r.x.n>=2&&r.x.ln>=2&&r.x.loss/r.x.ln>=5).sort((a,b)=>b.x.loss-a.x.loss);
   const sc=x=>(x.W+x.D/2)/x.n*100,kept=[];
   rows.filter(r=>r.e.k>=2&&r.x.n>=3&&sc(r.x)<=35).sort((a,b)=>a.e.k-b.e.k).forEach(r=>{if(!kept.some(q=>r.x.ids.every(id=>q.x.ids.includes(id))))kept.push(r)});
   return {rec,bad:kept};
@@ -2184,6 +2205,20 @@ const oSave=()=>{try{profileSet("gb.opn",JSON.stringify(OS.d));touchCloudPrefere
 const oRec=id=>OS.d[id]||(OS.d[id]={runs:0,clean:0,err:0,ok:0,last:0,fails:{}});
 const O={mode:"learn",f:"all",op:null,ply:0,errs:0,miss:0,lock:false,done:false,answered:false,opts:[],fb:null,pick:-1,t:0};
 const OB=Board($("#ob"),m=>oMove(m));
+function renderOpeningChoice(){
+  const el=$('#opening-choice');if(!el)return;
+  const cards=[
+    {k:'learn',ic:'♞',t:'Aprender uma abertura',d:'Veja a linha, jogue os lances e entenda o plano.',c:'#7A5233'},
+    {k:'mem',ic:'◉',t:'Jogo da memória',d:'Lembre a linha sem ver os lances indicados.',c:'#3F7CAC'},
+    {k:'quiz',ic:'?',t:'Quiz de aberturas',d:'Observe a posição e descubra qual abertura é.',c:'#7B5BA5'},
+    {k:'engine',ic:'♟',t:'Jogar contra o motor',d:'Escolha uma abertura e um nível para praticar.',c:'#C98E1A'}
+  ];
+  el.innerHTML=`<div class="opening-choice-head"><span>${IS_EN?'Opening training':'Treino de aberturas'}</span><h1>${IS_EN?'Choose how to train':'Escolha como treinar'}</h1><p>${IS_EN?'Pick one focused mode. You will be taken to the right page.':'Escolha um modo específico. Você será levado para a página certa.'}</p></div><div class="opening-choice-grid">${cards.map(x=>`<button class="opening-choice-card" style="--oc:${x.c}" onclick="openingChoice('${x.k}')"><span aria-hidden="true">${x.ic}</span><div><b>${IS_EN?({learn:'Learn an opening',mem:'Memory game',quiz:'Opening quiz',engine:'Play against the engine'})[x.k]:x.t}</b><p>${IS_EN?({learn:'See the line, play the moves and understand the plan.',mem:'Recall the line without seeing the moves.',quiz:'Look at the position and identify the opening.',engine:'Choose an opening and bot level to practice.'})[x.k]:x.d}</p></div><i>→</i></button>`).join('')}</div>`;
+}
+function openingChoice(mode){
+  if(mode==='engine'){show('opening-engine');return}
+  O.mode=mode;show('opening-study');oStart(O.op?.id||'ital');
+}
 const nsan=s=>s.replace(/[+#?!]/g,"");
 const oLine=op=>op.m.split(" ");
 const oShuf=a=>a.map(x=>[Math.random(),x]).sort((x,y)=>x[0]-y[0]).map(x=>x[1]);
@@ -2204,7 +2239,7 @@ function engineStart(choice='normal',level='600'){
     op=available.length?available[Math.floor(Math.random()*available.length)]:null;
   }
   const previousFeedback=O.engine?.feedback!==false;
-  Object.assign(O,{mode:'engine',op,ply:0,errs:0,miss:0,lock:false,done:false,answered:false,pick:-1,fb:null,engine:{choice,level:+level,op,side:op?.s||'w',moves:0,feedback:previousFeedback}});
+  Object.assign(O,{mode:'engine',op,ply:0,errs:0,miss:0,lock:false,done:false,answered:false,pick:-1,fb:null,engine:{choice,level:+level,op,side:op?.s||'w',moves:0,feedback:previousFeedback,snapshots:[],lastQuality:null}});
   OB.g=new Chess();OB.flip=O.engine.side==='b';OB.sel=null;OB.moves=[];OB.last=null;OB.hint=null;OB.mark=null;OB.badge=null;OB.pend=null;OB.lock=false;
   $("#ob").classList.remove("done","shake");
   if(op){
@@ -2240,7 +2275,9 @@ async function engineReply(){
     if(!uci||!mv(OB.g,uci))throw new Error('The engine did not return a legal move.');
     const m=OB.g.history({verbose:true}).slice(-1)[0];OB.last=[m.from,m.to];
     e.moves++;O.lock=false;OB.lock=false;
-    O.fb=e.feedback?[IS_EN?`Engine played ${m.san}. Your turn.`:`O motor jogou ${m.san}. Sua vez.`,'']:[IS_EN?'Your turn.':'Sua vez.',''];
+    pieceSound(true);
+    const q=e.lastQuality;
+    O.fb=e.feedback?(q?[IS_EN?`${q.label} move (${q.loss}% loss). Engine played ${m.san}.`:`Lance ${q.label.toLowerCase()} (${q.loss}% de perda). O motor jogou ${m.san}.`,q.tone?'ok':'bad']:[IS_EN?`Engine played ${m.san}. Your turn.`:`O motor jogou ${m.san}. Sua vez.`,'']):[IS_EN?'Your turn.':'Sua vez.',''];
     oRenderEngine();
     if(OB.g.game_over()){O.done=true;OB.lock=true;O.fb=[IS_EN?'Game complete.':'Partida concluída.','ok'];oRenderEngine()}
   }catch(error){
@@ -2248,12 +2285,33 @@ async function engineReply(){
     O.fb=[IS_EN?'The engine could not move. Try again.':'O motor não conseguiu jogar. Tente novamente.','bad'];oRenderEngine();
   }
 }
-function engineMove(m){
+async function engineMove(m){
   if(!O.engine||O.lock||O.done)return;
-  const move=OB.g.move(m);if(!move)return;
-  OB.last=[move.from,move.to];OB.sel=null;OB.moves=[];OB.draw();
+  const e=O.engine,side=OB.g.turn(),beforeFen=OB.g.fen();
+  O.lock=true;OB.lock=true;
+  O.fb=e.feedback?[IS_EN?'Checking your move…':'Analisando seu lance…','']:[IS_EN?'Your turn.':'Sua vez.',''];
+  oRenderEngine();
+  const before=await evalFen(beforeFen,e.level);
+  const move=OB.g.move(m);if(!move){O.lock=false;OB.lock=false;oRenderEngine();return}
+  e.snapshots.push(beforeFen);
+  const after=await evalFen(OB.g.fen(),e.level);
+  const bestUci=before?.pv?.split(' ')[0]||'',userUci=uci(move);
+  const loss=before&&after?Math.max(0,win(before,side)-win(after,side)):null;
+  const quality=bestUci===userUci||loss===0?{label:IS_EN?'Excellent':'Excelente',loss:0,tone:true}:loss!=null&&loss<=2?{label:IS_EN?'Good':'Bom',loss:Math.round(loss),tone:true}:loss!=null&&loss<=5?{label:IS_EN?'Okay':'Regular',loss:Math.round(loss),tone:false}:{label:IS_EN?'Bad':'Ruim',loss:loss==null?'?':Math.round(loss),tone:false};
+  e.lastQuality=quality;
+  OB.last=[move.from,move.to];OB.sel=null;OB.moves=[];OB.mark={sq:move.to,ok:quality.tone};OB.draw();
+  const mark=OB.mark;clearTimeout(engineMove.t);engineMove.t=setTimeout(()=>{if(OB.mark===mark){OB.mark=null;OB.draw()}},1800);
+  pieceSound(quality.tone);
   if(OB.g.game_over()){O.done=true;OB.lock=true;O.fb=[IS_EN?'Game complete.':'Partida concluída.','ok'];oRenderEngine();return}
   engineReply();
+}
+function engineUndo(){
+  const e=O.engine;if(!e||!e.snapshots.length)return;
+  const fen=e.snapshots.pop();
+  OB.g=new Chess(fen);OB.sel=null;OB.moves=[];OB.last=null;OB.mark=null;OB.lock=false;OB.draw();
+  O.lock=false;O.done=false;e.moves=Math.max(0,e.moves-1);e.lastQuality=null;
+  O.fb=e.feedback?[IS_EN?'Move undone. Play again.':'Lance desfeito. Jogue novamente.','']:[IS_EN?'Your turn.':'Sua vez.',''];
+  oRenderEngine();
 }
 function oStart(id){
   const op=OPS.find(x=>x.id===id);if(!op)return;
@@ -2276,6 +2334,7 @@ function oStart(id){
 function oReply(){
   const op=O.op,L=op&&oLine(op);if(!op||O.ply>=L.length)return;
   const m=OB.g.move(L[O.ply++]);OB.last=[m.from,m.to];O.lock=false;OB.lock=false;
+  pieceSound(true);
   if(O.ply>=L.length)return oFinish();
   O.fb=["Sua vez.",""];oRender();
 }
@@ -2290,11 +2349,12 @@ function oMove(m){
     const h=new Chess(g.fen()).move(exp);
     if(h&&(O.miss>=2||O.mode==="learn"))OB.hint=h.from;
     O.fb=[O.miss>=2?`Ainda não. A teoria pede ${exp}. Jogue-o para continuar.`:`${t.san} não é o lance da teoria desta linha. Tente de novo.`,"bad"];
-    oFlash(t.to,false);return oRender();
+    pieceSound(false);oFlash(t.to,false);return oRender();
   }
   if(O.mode==="mem"&&O.miss===0&&r.fails[k]){r.fails[k].n--;if(r.fails[k].n<=0)delete r.fails[k]}
   r.ok++;oSave();
   OB.last=[t.from,t.to];O.ply++;O.miss=0;OB.hint=null;OB.sel=null;OB.moves=[];oFlash(t.to,true);
+  pieceSound(true);
   if(O.ply>=L.length)return oFinish();
   O.lock=true;OB.lock=true;O.fb=["Lance de teoria! O computador responde…","ok"];O.t=setTimeout(oReply,550);oRender();
 }
@@ -2308,6 +2368,16 @@ function oFlash(sq,ok){
   const mk=OB.mark={sq,ok};OB.draw();
   clearTimeout(oFlash.t);oFlash.t=setTimeout(()=>{if(OB.mark===mk){OB.mark=null;OB.draw()}},ok?700:900);
   if(!ok){const e=$("#ob");e.classList.remove("shake");void e.offsetWidth;e.classList.add("shake");vib([40,50,40])}else vib(12);
+}
+let pieceAudio=null;
+function pieceSound(good=true){
+  try{
+    pieceAudio=pieceAudio||new (window.AudioContext||window.webkitAudioContext)();
+    const now=pieceAudio.currentTime,osc=pieceAudio.createOscillator(),gain=pieceAudio.createGain();
+    osc.type='sine';osc.frequency.setValueAtTime(good?520:210,now);osc.frequency.exponentialRampToValueAtTime(good?760:150,now+.08);
+    gain.gain.setValueAtTime(.0001,now);gain.gain.exponentialRampToValueAtTime(.08,now+.008);gain.gain.exponentialRampToValueAtTime(.0001,now+.12);
+    osc.connect(gain);gain.connect(pieceAudio.destination);osc.start(now);osc.stop(now+.13);
+  }catch(e){}
 }
 function oHint(){
   if(!O.op||O.done||O.lock)return;
@@ -2369,7 +2439,7 @@ function oRender(){
   if(!(O.ply===0||O.done||O.lib))return;O.lib=false;
   const tr=OPS.filter(o=>OS.d[o.id]&&OS.d[o.id].runs).length,dm=OPS.filter(o=>oMast(o.id)>=100).length;
   $("#obar").innerHTML=`<div class="pf-bar" style="justify-content:space-between"><div class="pf-tabs" style="margin:0" role="group" aria-label="Modo de treino">${MODES.map(m=>`<button class="pf-pill${O.mode===m[0]?" on":""}" aria-pressed="${O.mode===m[0]}" onclick="oMode('${m[0]}')">${m[1]}</button>`).join("")}</div>
-    <div class="pf-bar"><select aria-label="Lado" onchange="O.f=this.value;O.lib=true;oRender()"><option value="all"${O.f==="all"?" selected":""}>Todas as aberturas</option><option value="w"${O.f==="w"?" selected":""}>Só com brancas</option><option value="b"${O.f==="b"?" selected":""}>Só com pretas</option></select><button class="btn alt sm" onclick="oNext()">Sortear abertura</button><button class="btn sm" onclick="oWeak()">Treinar falhas</button><button class="btn gold sm" onclick="engineStart()">Jogar contra o motor</button></div></div>
+    <div class="pf-bar"><select aria-label="Lado" onchange="O.f=this.value;O.lib=true;oRender()"><option value="all"${O.f==="all"?" selected":""}>Todas as aberturas</option><option value="w"${O.f==="w"?" selected":""}>Só com brancas</option><option value="b"${O.f==="b"?" selected":""}>Só com pretas</option></select><button class="btn alt sm" onclick="oNext()">Sortear abertura</button><button class="btn sm" onclick="oWeak()">Treinar falhas</button></div></div>
     <p class="mut" style="margin:10px 0 0">${esc(MODES.find(x=>x[0]===O.mode)[2])} ${tr} de ${OPS.length} aberturas treinadas · ${dm} dominadas. Domine uma abertura jogando 3 vezes De memória sem erros.</p>`;
   $("#ofail").innerHTML=oFailHtml();
   $("#olib").innerHTML=oLibHtml();
@@ -2379,9 +2449,9 @@ function oRenderEngine(){
   const e=O.engine||{},op=e.op;
   const choiceOptions=ENGINE_CHOICES.map(([v,l])=>`<option value="${v}"${e.choice===v?' selected':''}>${esc(IS_EN?({normal:'No specific opening (normal game)',queenPawn:'Queen-pawn family',qgd:"Queen's Gambit Declined",qga:"Queen's Gambit Accepted",london:'London System',italian:'Italian Game',sicilian:'Sicilian / Najdorf',french:'French Defense',caro:'Caro-Kann',indian:'Indian defenses',english:'English Opening',king:"King's pawn attacks"})[v]:l)}</option>`).join('');
   const levelOptions=ENGINE_LEVELS.map(([v,l])=>`<option value="${v}"${String(e.level||600)===v?' selected':''}>${esc(IS_EN?({250:'Beginner',600:'Intermediate',1500:'Advanced'})[v]:l)}</option>`).join('');
-  $("#oname").innerHTML=`<div class="obk"><span class="obs">${IS_EN?'Play against engine':'Jogue contra o motor'}</span><span class="obs">${esc(op?oN(op):IS_EN?'Normal game':'Partida normal')}</span></div><h2 class="obt">${op?esc(oN(op)):IS_EN?'Open game':'Partida livre'}</h2><p class="obi">${IS_EN?'Play the opening from a position ready for your moves.':'Pratique a abertura a partir de uma posição pronta para seus lances.'}</p>`;
+  $("#oname").innerHTML=`<div class="obk"><span class="obs">${IS_EN?'Play against engine':'Jogue contra o motor'}</span><span class="obs">${esc(op?oN(op):IS_EN?'Normal game':'Partida normal')}</span></div><h2 class="obt">${op?esc(oN(op)):IS_EN?'Open game':'Partida livre'}</h2><p class="obi">${IS_EN?'Play the opening from a position ready for your moves.':'Pratique a abertura a partir de uma posição pronta para seus lances.'}</p>${O.fb?.[0]?`<div class="engine-feedback-banner ${O.fb[1]||''}">${esc(O.fb[0])}</div>`:''}`;
   const feedbackOn=e.feedback!==false;
-  $("#opanel").innerHTML=`<div class="engine-status-card"><div class="engine-status-head"><div><span>${IS_EN?'Current game':'Partida atual'}</span><b>${esc(op?oN(op):IS_EN?'Normal game':'Partida normal')}</b></div><span class="engine-count">${e.moves||0} ${IS_EN?'engine moves':'lances do motor'}</span></div><div class="fb ${O.fb?.[1]||''}" role="status" aria-live="polite">${esc(O.fb?.[0]||'')}</div><div class="engine-actions"><button class="btn alt sm" onclick="engineStart($('#engine-choice').value,$('#engine-level').value)">${IS_EN?'Restart':'Reiniciar'}</button><button class="btn alt sm" onclick="oMode('learn')">${IS_EN?'Back to opening training':'Voltar ao treino'}</button></div></div>`;
+  $("#opanel").innerHTML=`<div class="engine-status-card"><div class="engine-status-head"><div><span>${IS_EN?'Current game':'Partida atual'}</span><b>${esc(op?oN(op):IS_EN?'Normal game':'Partida normal')}</b></div><span class="engine-count">${e.moves||0} ${IS_EN?'engine moves':'lances do motor'}</span></div><div class="fb ${O.fb?.[1]||''}" role="status" aria-live="polite">${esc(O.fb?.[0]||'')}</div><div class="engine-actions"><button class="btn alt sm" onclick="engineUndo()"${e.snapshots?.length?'':' disabled'}>${IS_EN?'Undo move':'Voltar lance'}</button><button class="btn alt sm" onclick="engineStart($('#engine-choice').value,$('#engine-level').value)">${IS_EN?'Restart':'Reiniciar'}</button><button class="btn alt sm" onclick="oMode('learn')">${IS_EN?'Back to opening training':'Voltar ao treino'}</button></div></div>`;
   $("#obar").innerHTML=`<div class="engine-panel"><div class="engine-panel-copy"><span>${IS_EN?'Engine game':'Partida contra o motor'}</span><h2>${IS_EN?'Choose your training':'Escolha seu treino'}</h2><p class="mut">${IS_EN?'Select an opening and a bot level. The board is ready to play.':'Selecione uma abertura e o nível do bot. O tabuleiro está pronto.'}</p></div><div class="engine-controls"><label>${IS_EN?'Opening':'Abertura'}<select id="engine-choice">${choiceOptions}</select></label><label>${IS_EN?'Bot level':'Nível do bot'}<select id="engine-level">${levelOptions}</select></label><button class="btn" onclick="engineStart($('#engine-choice').value,$('#engine-level').value)">${IS_EN?'Start game':'Começar partida'}</button></div><label class="engine-feedback"><input type="checkbox" ${feedbackOn?'checked':''} onchange="toggleEngineFeedback(this.checked)"><span>${IS_EN?'Show engine feedback':'Mostrar feedback do motor'}</span></label></div>`;
 }
 
@@ -2588,11 +2658,7 @@ function compareReport(id){
   renderPerfil();
 }
 function reportHistoryHtml(){
-  const list=reportHistoryLoad();if(!list.length)return '';
-  const latest=list[0],selected=list.find(x=>x.id===P.reportCompare);
-  const comparison=selected&&selected.id!==latest.id?`<div class="report-compare"><b>${IS_EN?'Compare with latest report':'Comparar com o relatório mais recente'}</b><span>${IS_EN?'Gambito Index':'Índice Gambito'}: ${selected.gi??'–'} → ${latest.gi??'–'} · ${IS_EN?'Score':'Pontuação'}: ${selected.sc??'–'}% → ${latest.sc??'–'}%${selected.r1!=null&&latest.r1!=null?` · ${IS_EN?'Rating':'Rating'}: ${selected.r1} → ${latest.r1}`:''}</span></div>`:'';
-  const rows=list.slice(0,8).map(x=>`<article class="report-history-card"><div class="rh-score">${x.gi??'–'}</div><div><b>${esc(x.period||fmtDT(x.at))}</b><span>${x.N?`${x.N} ${IS_EN?'games':'partidas'} · `:''}${IS_EN?'Score':'Pontuação'} ${x.sc??'–'}%${x.r1!=null?` · ${IS_EN?'Rating':'Rating'} ${x.r1}`:''}</span></div><button class="btn alt sm" onclick="compareReport('${esc(x.id)}')">${IS_EN?'Compare':'Comparar'}</button></article>`).join('');
-  return `<div class="card"><h2>${IS_EN?'Saved reports':'Relatórios criados'}</h2><p class="mut">${IS_EN?'Compare your latest reports and track the evolution of your game.':'Compare seus relatórios recentes e acompanhe a evolução do seu jogo.'}</p>${comparison}<div class="report-history">${rows}</div></div>`;
+  return '';
 }
 function repCard(){
   const a=P.cur;if(!a)return '';
@@ -2602,7 +2668,7 @@ function repCard(){
   try{profileSet('gb.rp.sp',P.rp.sp)}catch(e){}
   return `<div class="card" id="pf-rep"><h2>Relatório do jogador</h2><p class="mut">Analisa as últimas partidas do ritmo escolhido e gera um relatório com estatísticas, tipo de jogador e pistas de melhoria. Depois você pode salvar como PDF.</p>
     <div class="pf-bar"><label>Ritmo <select aria-label="Ritmo do relatório" onchange="P.rp.sp=this.value">${ks.map(k=>`<option value="${k}"${P.rp.sp===k?' selected':''}>${SPN[k]} (${cnt[k]})</option>`).join('')}</select></label>
-    <label>Partidas <select aria-label="Quantidade de partidas" onchange="P.rp.n=+this.value">${[20,30,50].map(n=>`<option${P.rp.n===n?' selected':''}>${n}</option>`).join('')}</select></label>
+    <label>Partidas <select aria-label="Quantidade de partidas" onchange="P.rp.n=+this.value">${[20,30,50,200,300].map(n=>`<option${P.rp.n===n?' selected':''}>${n}</option>`).join('')}</select></label>
     <button class="btn" onclick="openReport()">Gerar relatório</button></div></div>${reportHistoryHtml()}`;
 }
 function openReport(){
@@ -3445,6 +3511,7 @@ if(IS_EN){
 "Conectar depois e explorar localmente":"Connect later and explore locally","Seguro:":"Safe:","o Gambito pede apenas o nome de usuário, nunca sua senha.":"Gambito only asks for your username, never your password.","As partidas públicas são importadas e ficam armazenadas neste navegador.":"Public games are imported and stored in this browser.","Você pode remover a conta ou exportar um backup a qualquer momento.":"You can remove the account or export a backup at any time.",
 "Exploração local ativada. Você pode conectar depois no Perfil.":"Local exploration enabled. You can connect later from Profile.",
 "Jogar contra o motor":"Play against the engine","Jogue contra o motor":"Play against the engine","Partida normal":"Normal game","Partida livre":"Open game","Sua vez. Jogue esta abertura contra o motor.":"Your turn. Play this opening against the engine.","O motor está pensando…":"The engine is thinking…","Sua vez.":"Your turn.","O motor não conseguiu jogar. Tente novamente.":"The engine could not move. Try again.","Partida concluída.":"Game complete.","Nova partida":"New game","Reiniciar":"Restart","Voltar ao treino de aberturas":"Back to opening training","Abertura":"Opening","Nível do bot":"Bot level","Começar partida":"Start game","Iniciante":"Beginner","Intermediário":"Intermediate","Avançado":"Advanced","Sem abertura específica (partida normal)":"No specific opening (normal game)","Família peão da dama":"Queen-pawn family","Gambito da Dama Recusado":"Queen's Gambit Declined","Gambito da Dama Aceito":"Queen's Gambit Accepted","Sistema Londres":"London System","Abertura Italiana":"Italian Game","Siciliana / Najdorf":"Sicilian / Najdorf","Defesa Francesa":"French Defense","Caro-Kann":"Caro-Kann","Defesas indianas":"Indian defenses","Abertura Inglesa":"English Opening","Ataques com peão do rei":"King's pawn attacks",
+"Treino de aberturas":"Opening training","Escolha como treinar":"Choose how to train","Escolha um modo específico. Você será levado para a página certa.":"Choose a focused mode. You will be taken to the right page.","Aprender uma abertura":"Learn an opening","Veja a linha, jogue os lances e entenda o plano.":"See the line, play the moves and understand the plan.","Jogo da memória":"Memory game","Lembre a linha sem ver os lances indicados.":"Recall the line without seeing the moves.","Quiz de aberturas":"Opening quiz","Observe a posição e descubra qual abertura é.":"Look at the position and identify the opening.",
 "Partida atual":"Current game","lances do motor":"engine moves","Mostrar feedback do motor":"Show engine feedback","Escolha seu treino":"Choose your training","Selecione uma abertura e o nível do bot. O tabuleiro está pronto.":"Select an opening and a bot level. The board is ready to play.","Voltar ao treino":"Back to training",
 "Feedback do motor ativado.":"Engine feedback is on.","Feedback do motor desativado.":"Engine feedback is off.",
 "Filtre por categoria":"Filter by category","Role para ver mais":"Swipe to see more",

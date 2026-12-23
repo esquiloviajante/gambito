@@ -232,15 +232,17 @@
 
 <section id="perfil">
   <div class="stack">
-    <div class="card">
-      <h2>Contas de xadrez</h2>
+    <div class="row" id="pf-add-account-row" hidden style="justify-content:flex-end">
+      <button class="btn alt" type="button" onclick="openAccountsCard()">Adicionar nova conta</button>
+    </div>
+    <details class="card" id="accounts-card" open>
+      <summary class="profile-card-summary">Contas de xadrez</summary>
       <p class="mut">Usamos as APIs públicas do Lichess e do chess.com para perfis e partidas; problemas táticos vêm de um catálogo local. Nenhuma senha é pedida. O navegador também carrega bibliotecas e fontes de terceiros. Partidas e análises ficam salvas neste navegador (IndexedDB).</p>
       <div class="row">
         <select id="plat" aria-label="Plataforma"><option value="lichess">Lichess</option><option value="chesscom">chess.com</option></select>
         <input id="user" placeholder="Nome de usuário" aria-label="Nome de usuário" autocomplete="off" autocapitalize="off" spellcheck="false" style="flex:1;min-width:140px">
         <select id="imp" aria-label="Quantidade de partidas na primeira importação"><option value="100">Importar 100 partidas</option><option value="300" selected>Importar 300 partidas</option><option value="1000">Importar 1000 partidas</option></select>
         <button class="btn" id="cbtn">Conectar</button>
-      </div>
       <ul class="connect-safety">
         <li><b>Seguro:</b> o Gambito pede apenas o nome de usuário, nunca sua senha.</li>
         <li>As partidas públicas são importadas e ficam armazenadas neste navegador.</li>
@@ -256,7 +258,7 @@
         <button class="btn alt sm" id="cloud-clear-local">Apagar dados deste perfil neste dispositivo</button>
         <input type="file" id="imf" accept="application/json,.json" hidden>
       </div>
-    </div>
+    </details>
 
     <div class="card">
       <h2>Conta Gambito (opcional)</h2>
@@ -293,7 +295,7 @@
       <p class="say mut" id="cloud-message" style="margin:10px 0 0" role="status" aria-live="polite"></p>
     </div>
 
-    <div class="card settings-card">
+    <div class="card settings-card" hidden>
       <div class="settings-head">
         <div><h2>Preferências pessoais</h2><p class="mut">Ajuste o app ao seu jeito. Essas opções ficam no seu perfil deste navegador.</p></div>
         <span class="settings-lock" aria-hidden="true">✦</span>
@@ -393,7 +395,9 @@
 </section>
 
 <section id="aberturas">
-  <div class="stack">
+  <div class="opening-choice" id="opening-choice"></div>
+  <div id="opening-work-home">
+  <div class="stack" id="opening-work">
     <div class="obn" id="oname" aria-live="polite"></div>
     <div class="an">
       <div class="bg" style="grid-template-columns:minmax(0,1fr);grid-template-rows:auto"><div class="board" id="ob" style="grid-column:1;grid-row:1"></div></div>
@@ -403,6 +407,15 @@
     <div class="card"><h2>Suas falhas nas aberturas</h2><div id="ofail"></div></div>
     <div id="olib" class="stack"></div>
   </div>
+  </div>
+</section>
+
+<section id="opening-study">
+  <div id="opening-study-work"></div>
+</section>
+
+<section id="opening-engine" class="opening-engine-page">
+  <div id="opening-engine-work"></div>
 </section>
 
 <section id="problemas">
