@@ -17,7 +17,31 @@ function appFeedback(message,type='ok',progress=null){
   icon.textContent=type==='busy'?'↻':type==='bad'?'!':'✓';
   title.textContent=text;detail.textContent=type==='busy'?(IS_EN?'Keep this tab open':'Mantenha esta aba aberta'):type==='bad'?(IS_EN?'Action needs attention':'A ação precisa de atenção'):(IS_EN?'Done':'Concluído');
   if(progress==null){bar.hidden=true}else{bar.hidden=false;fill.style.width=Math.round(Math.max(0,Math.min(1,progress))*100)+'%'}
-  if(type!=='busy')feedbackTimer=setTimeout(()=>{el.hidden=true},type==='bad'?6500:4200);
+  if(type!=='busy')feedbackTimer=setTimeout(()=>{el.hidden=true},type==='bad'?2400:1600);
+}
+function connectLater(){
+  ACCESS.unlocked=true;ACCESS.ready=true;
+  try{profileSet('gb.local.explore','1')}catch(e){}
+  const nav=$('nav');if(nav)nav.hidden=false;
+  show('inicio');
+  appFeedback(IS_EN?'Local exploration enabled. You can connect later from Profile.':'Exploração local ativada. Você pode conectar depois no Perfil.','ok');
+}
+function showParrotCreatedPopup(){
+  const dialog=$('#parrot-created-dialog');if(!dialog)return;
+  if(typeof dialog.showModal==='function'&&!dialog.open)dialog.showModal();
+  else dialog.hidden=false;
+}
+function closeParrotCreatedPopup(){
+  const dialog=$('#parrot-created-dialog');if(!dialog)return;
+  if(typeof dialog.close==='function'&&dialog.open)dialog.close();
+  else dialog.hidden=true;
+}
+function openParrotList(){
+  closeParrotCreatedPopup();
+  closeReport();
+  show('problemas');
+  zView('train');
+  setTimeout(()=>{const el=$('#zpack-list');if(el)el.scrollIntoView({behavior:'smooth',block:'start'})},80);
 }
 function loadPreferences(){
   try{PREFERENCES.feedback=profileGet('gb.pref.feedback')!== '0';PREFERENCES.focus=profileGet('gb.pref.focus')!== '0'}catch(e){}
@@ -691,7 +715,7 @@ async function dbClearLocal(){
 
 /* ---------- estado ---------- */
 const CLOUD_STATE={user:null,busy:false,unsubscribe:null,recovery:false};
-const P={accs:[],cur:null,games:[],an:new Map(),ids:new Set(),busy:false,connecting:false,cancel:false,note:null,qa:null,qnote:null,
+const P={accs:[],cur:null,games:[],an:new Map(),ids:new Set(),busy:false,connecting:false,cancel:false,note:null,qa:null,qnote:null,reportCompare:null,
   f:{speed:'all',period:'all',col:'all',rated:'all'},opc:new Map(),opm:{tab:'eng'},opmRes:null,opmBusy:null,rf:'all',op:null,opAll:false,chart:null,show:30,bn:'3',bs:'250'};
 
 /* ---------- rede ---------- */
@@ -1253,6 +1277,7 @@ async function loadAccount(id){
     P.games=(await dbAll('games',id)).sort((x,y)=>y.t-x.t);
     P.an=new Map((await dbAll('analyses',id)).filter(x=>x.v>=2).map(x=>[x.id,x])); // revisões do motor antigo (v1) ficam de fora: as avaliações eram imprecisas
   }else{P.games=[];P.an=new Map()}
+  try{P.rp.sp=profileGet('gb.rp.sp')||''}catch(e){P.rp.sp=''}
   P.ids=new Set(P.games.map(g=>g.id));P.show=30;P.rf='all';P.op=null;P.qnote=null;
   try{profileSet('gb.active',id||'')}catch(e){}
   renderAll();upgradeAnalyses();
@@ -1704,7 +1729,7 @@ function renderPerfil(){
     <select aria-label="Período" onchange="P.f.period=this.value;P.show=30;renderPerfil()">${sel(P.f.period,[['all','Todo o histórico'],['30','Últimos 30 dias'],['90','Últimos 90 dias'],['365','Último ano']])}</select>
     <select aria-label="Cor" onchange="P.f.col=this.value;P.show=30;renderPerfil()">${sel(P.f.col,[['all','Brancas e pretas'],['w','Só brancas'],['b','Só pretas']])}</select>
     <select aria-label="Tipo" onchange="P.f.rated=this.value;P.show=30;renderPerfil()">${sel(P.f.rated,[['all','Ranqueadas e casuais'],['1','Só ranqueadas'],['0','Só casuais']])}</select></div></div>`;
-  if(!gs.length){el.innerHTML=head+filt+`<div class="card"><p class="mut" style="margin:0">Nenhuma partida neste filtro. Ajuste os filtros ou use "Importar mais antigas".</p></div>`;return}
+  if(!gs.length){el.innerHTML=head+filt+`<div class="card"><p class="mut" style="margin:0">Nenhuma partida neste filtro. Ajuste os filtros ou use "Importar mais antigas".</p></div>`+reportHistoryHtml();return}
   const sum=`<div class="card"><h2>Resumo</h2>
     <div class="stat"><div><b>${all.n}</b><span class="mut">partidas</span></div><div><b>${Math.round(score(all))}%</b><span class="mut">pontuação</span></div><div><b>${all.W}</b><span class="mut">vitórias</span></div><div><b>${all.D}</b><span class="mut">empates</span></div><div><b>${all.L}</b><span class="mut">derrotas</span></div></div>
     ${bar(all)}<p class="mut" style="margin:0">Pontuação = vitórias + metade dos empates. Sequência atual: ${st.cur} ${st.kind==='W'?'vitórias':st.kind==='L'?'derrotas':'empates'}. Maior sequência de vitórias: ${st.best}.</p></div>`;
@@ -1785,7 +1810,7 @@ const ICON={mate:'♚',mateIn1:'#1',mateIn2:'#2',mateIn3:'#3',mateIn4:'#4',mateI
   advancedPawn:'♙',promotion:'=♕',underPromotion:'=♘',enPassant:'e.p.',castling:'O-O',kingsideAttack:'K→',queensideAttack:'←Q',exposedKing:'♔!',attackingF2F7:'f7',
   oneMove:'1',short:'2',long:'3',veryLong:'4+',crushing:'+−',advantage:'±',equality:'=',mix:'♟'};
 const DIFF={any:['Qualquer nível',0,9999],easy:['Fácil (até 1300)',0,1300],mid:['Médio (1300–1800)',1300,1800],hard:['Difícil (1800–2200)',1800,2200],vhard:['Muito difícil (2200+)',2200,9999]};
-const Z={db:new Map(),log:[],cs:{},view:'train',cat:'mix',grp:'mates',diff:'any',mode:'new',busy:false,msg:'',catalogLoaded:false,catalogPromise:null,res:null,wp:null,wpHist:[],wpErr:''};
+const Z={db:new Map(),log:[],cs:{},view:'train',cat:'mix',grp:'mates',diff:'any',mode:'new',busy:false,msg:'',catalogLoaded:false,catalogPromise:null,res:null,wp:null,wpList:[],wpHist:[],wpErr:''};
 Z.ready=new Promise(r=>Z.res=r);
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 const rand=a=>a[Math.floor(Math.random()*a.length)];
@@ -1910,9 +1935,10 @@ async function resetPz(){
   await dbClear('plog');Z.log=[];
   const all=[...Z.db.values()];all.forEach(p=>{p.st='new';p.tries=0;p.at=0});
   try{await dbPut('puzzles',all)}catch(e){}
-  Z.wp=null;Z.wpHist=[];Z.mode='new';
-  try{profileSet('gb.parrot','null');profileSet('gb.parrothist','[]');profileSet('gb.woodpecker','null');profileSet('gb.woodpeckerhist','[]')}catch(e){}
+  Z.wp=null;Z.wpHist=[];Z.wpList=[];Z.mode='new';
+  try{profileSet('gb.parrot','null');profileSet('gb.parrotlist','[]');profileSet('gb.parrothist','[]');profileSet('gb.woodpecker','null');profileSet('gb.woodpeckerhist','[]')}catch(e){}
   renderTrainingPack();
+  renderTrainingPackList();
   zStats();
 }
 const catColor=k=>{const g=GROUPS.find(x=>x.t.includes(k));return g?g.c:'#3A2519'};
@@ -1927,7 +1953,7 @@ function renderBar0(){
   const QK=['mateIn1','mateIn2','mateIn3','fork','pin','skewer','discoveredAttack','backRankMate','endgame','opening','middlegame'];
   const keys=['mix',...(Z.cat!=='mix'&&!QK.includes(Z.cat)?[Z.cat]:[]),...QK];
   const chip=k=>{const on=Z.cat===k&&Z.mode!=='pack'&&Z.mode!=='packtrain',c=k==='mix'?'#3A2519':catColor(k);return `<button class="zchip${on?' on':''}" style="--zc:${c}" aria-pressed="${on}" data-k="${k}" onclick="pickCat(this.dataset.k)"${dis}><b>${ICON[k]||'♟'}</b>${esc(k==='mix'?'Misto':THN[k]||k)}</button>`};
-  el.innerHTML=`<div class="zchips" role="group" aria-label="Tipo de problema">${keys.map(chip).join('')}<button class="zchip more" style="--zc:#7A5233" onclick="zView('cats')"><b>▦</b>Todas</button></div><p class="mut" id="zmsg" role="status" aria-live="polite">${esc(Z.msg)}</p>`;
+  el.innerHTML=`<div class="zfilter-head"><b>${IS_EN?'Filter by category':'Filtre por categoria'}</b><span>${IS_EN?'Swipe to see more':'Role para ver mais'} →</span></div><div class="zchips-wrap"><div class="zchips" role="group" aria-label="${IS_EN?'Puzzle category':'Categoria do problema'}">${keys.map(chip).join('')}<button class="zchip more" style="--zc:#7A5233" onclick="zView('cats')"><b>▦</b>${IS_EN?'All':'Todas'}</button></div></div><p class="mut" id="zmsg" role="status" aria-live="polite">${esc(Z.msg)}</p>`;
   const row=el.querySelector('.zchips'),on=row&&row.querySelector('.zchip.on');
   if(on)row.scrollLeft=on.offsetLeft-row.clientWidth/2+on.clientWidth/2;
   if(ad)ad.innerHTML=`<summary>Ajustes</summary>
@@ -2009,6 +2035,7 @@ function renderCats(){
   Z.cs=logByCat();
   renderBar();
   renderTrainingPack();
+  renderTrainingPackList();
   if(Z.view==='cats')renderCatGrid();
   if(Z.view==='stats')renderStats();
 }
@@ -2140,6 +2167,18 @@ const OPS=[
 {id:"pirc",s:"b",pt:"Defesa Pirc",en:"Pirc Defense",eco:"B08",i:"As pretas permitem um grande centro e o minam depois, com o bispo fianchettado em g7.",m:"e4 d6 d4 Nf6 Nc3 g6 Nf3 Bg7 Be2 O-O O-O c6 a4 Nbd7"}
 ];
 const MODES=[["learn","Aprender","Veja a linha e jogue os lances indicados."],["mem","De memória","Só o nome da abertura: lembre os lances."],["quiz","Quiz de nomes","Veja a posição e acerte o nome."]];
+const ENGINE_FAMILIES={
+  queenPawn:['qgd','qga','london'],
+  italian:['ital'],
+  sicilian:['najdorf'],
+  french:['french'],
+  caro:['caro'],
+  indian:['kid','nimzo','pirc'],
+  english:['eng'],
+  king:['kg','vienna']
+};
+const ENGINE_CHOICES=[['normal','Sem abertura específica (partida normal)'],['queenPawn','Família peão da dama'],['qgd','Gambito da Dama Recusado'],['qga','Gambito da Dama Aceito'],['london','Sistema Londres'],['italian','Abertura Italiana'],['sicilian','Siciliana / Najdorf'],['french','Defesa Francesa'],['caro','Caro-Kann'],['indian','Defesas indianas'],['english','Abertura Inglesa'],['king','Ataques com peão do rei']];
+const ENGINE_LEVELS=[['250','Iniciante'],['600','Intermediário'],['1500','Avançado']];
 const OS={d:{}};
 const oSave=()=>{try{profileSet("gb.opn",JSON.stringify(OS.d));touchCloudPreference('gb.opn')}catch(e){}};
 const oRec=id=>OS.d[id]||(OS.d[id]={runs:0,clean:0,err:0,ok:0,last:0,fails:{}});
@@ -2153,6 +2192,51 @@ const oLvl=id=>{const r=OS.d[id],m=oMast(id);return !r||!r.runs?{n:"Nova",c:"#9C
 const oPool=()=>OPS.filter(o=>O.f==="all"||o.s===O.f);
 function oOpen(){if(!O.op)oStart("ital");else oRender()}
 function oMode(k){O.mode=k;oStart(O.op?O.op.id:oPool()[0].id)}
+function engineChoiceName(value){
+  return ENGINE_CHOICES.find(x=>x[0]===value)?.[1]||ENGINE_CHOICES[0][1];
+}
+function engineStart(choice='normal',level='600'){
+  clearTimeout(O.t);
+  let op=null;
+  if(choice!=='normal'){
+    const ids=ENGINE_FAMILIES[choice]||[choice];
+    const available=ids.map(id=>OPS.find(x=>x.id===id)).filter(Boolean);
+    op=available.length?available[Math.floor(Math.random()*available.length)]:null;
+  }
+  Object.assign(O,{mode:'engine',op,ply:0,errs:0,miss:0,lock:false,done:false,answered:false,pick:-1,fb:null,engine:{choice,level:+level,op,side:op?.s||'w',moves:0}});
+  OB.g=new Chess();OB.flip=O.engine.side==='b';OB.sel=null;OB.moves=[];OB.last=null;OB.hint=null;OB.mark=null;OB.badge=null;OB.pend=null;OB.lock=false;
+  $("#ob").classList.remove("done","shake");
+  if(op){
+    const startPly=op.s==='w'?4:5;
+    const line=oLine(op);
+    for(let i=0;i<startPly&&i<line.length;i++){const m=OB.g.move(line[i]);if(!m)break;O.ply=i+1;OB.last=[m.from,m.to]}
+  }
+  O.fb=[IS_EN?'Your turn. Play this opening against the engine.':'Sua vez. Jogue esta abertura contra o motor.', ''];
+  oRenderEngine();
+  appFeedback(IS_EN?'Engine game ready.':'Partida contra o motor pronta.','ok');
+}
+async function engineReply(){
+  const e=O.engine;if(!e||O.mode!=='engine'||O.done)return;
+  O.lock=true;OB.lock=true;O.fb=[IS_EN?'The engine is thinking…':'O motor está pensando…',''];oRenderEngine();
+  try{
+    const result=await sfEval(OB.g.fen(),e.level);
+    const uci=result?.r?.pv?.split(' ')[0];
+    if(!uci||!mv(OB.g,uci))throw new Error('The engine did not return a legal move.');
+    const m=OB.g.history({verbose:true}).slice(-1)[0];OB.last=[m.from,m.to];
+    e.moves++;O.lock=false;OB.lock=false;O.fb=[IS_EN?'Your turn.':'Sua vez.',''];oRenderEngine();
+    if(OB.g.game_over()){O.done=true;OB.lock=true;O.fb=[IS_EN?'Game complete.':'Partida concluída.','ok'];oRenderEngine()}
+  }catch(error){
+    console.error('Could not get engine move.',error);O.lock=false;OB.lock=false;
+    O.fb=[IS_EN?'The engine could not move. Try again.':'O motor não conseguiu jogar. Tente novamente.','bad'];oRenderEngine();
+  }
+}
+function engineMove(m){
+  if(!O.engine||O.lock||O.done)return;
+  const move=OB.g.move(m);if(!move)return;
+  OB.last=[move.from,move.to];OB.sel=null;OB.moves=[];O.engine.moves++;oFlash(move.to,true);
+  if(OB.g.game_over()){O.done=true;OB.lock=true;O.fb=[IS_EN?'Game complete.':'Partida concluída.','ok'];oRenderEngine();return}
+  engineReply();
+}
 function oStart(id){
   const op=OPS.find(x=>x.id===id);if(!op)return;
   clearTimeout(O.t);
@@ -2178,6 +2262,7 @@ function oReply(){
   O.fb=["Sua vez.",""];oRender();
 }
 function oMove(m){
+  if(O.mode==='engine')return engineMove(m);
   const op=O.op;if(!op||O.lock||O.done)return;
   const L=oLine(op),exp=L[O.ply],g=OB.g,k=O.ply,r=oRec(op.id);
   const t=g.move({from:m.from,to:m.to,promotion:m.promotion});if(!t)return;
@@ -2250,6 +2335,7 @@ function oLibHtml(){
       return `<button class="zc${O.op&&O.op.id===o.id?" on":""}" style="--zc:${lv.c}" onclick="oStart('${o.id}');oTop()"><b>${esc(oN(o))}</b><span class="mut">${IS_EN?"":esc(o.en)+" · "}${o.eco}</span><div class="pf-prog"><i style="width:${oMast(o.id)}%"></i></div><span class="mut">${r&&r.runs?r.runs+" treinos · "+r.err+" erros":"Ainda não treinada"}${r&&r.qn?" · nomes "+(r.qa||0)+"/"+r.qn:""}</span><span class="zlv" style="background:${lv.c}">${lv.n}</span></button>`}).join("")}</div></div>`}).join("");
 }
 function oRender(){
+  if(O.mode==='engine')return oRenderEngine();
   const op=O.op;if(!op)return;
   const q=O.mode==="quiz"&&!O.answered,L=oLine(op);
   OB.draw();
@@ -2265,10 +2351,19 @@ function oRender(){
   if(!(O.ply===0||O.done||O.lib))return;O.lib=false;
   const tr=OPS.filter(o=>OS.d[o.id]&&OS.d[o.id].runs).length,dm=OPS.filter(o=>oMast(o.id)>=100).length;
   $("#obar").innerHTML=`<div class="pf-bar" style="justify-content:space-between"><div class="pf-tabs" style="margin:0" role="group" aria-label="Modo de treino">${MODES.map(m=>`<button class="pf-pill${O.mode===m[0]?" on":""}" aria-pressed="${O.mode===m[0]}" onclick="oMode('${m[0]}')">${m[1]}</button>`).join("")}</div>
-    <div class="pf-bar"><select aria-label="Lado" onchange="O.f=this.value;O.lib=true;oRender()"><option value="all"${O.f==="all"?" selected":""}>Todas as aberturas</option><option value="w"${O.f==="w"?" selected":""}>Só com brancas</option><option value="b"${O.f==="b"?" selected":""}>Só com pretas</option></select><button class="btn alt sm" onclick="oNext()">Sortear abertura</button><button class="btn sm" onclick="oWeak()">Treinar falhas</button></div></div>
+    <div class="pf-bar"><select aria-label="Lado" onchange="O.f=this.value;O.lib=true;oRender()"><option value="all"${O.f==="all"?" selected":""}>Todas as aberturas</option><option value="w"${O.f==="w"?" selected":""}>Só com brancas</option><option value="b"${O.f==="b"?" selected":""}>Só com pretas</option></select><button class="btn alt sm" onclick="oNext()">Sortear abertura</button><button class="btn sm" onclick="oWeak()">Treinar falhas</button><button class="btn gold sm" onclick="engineStart()">Jogar contra o motor</button></div></div>
     <p class="mut" style="margin:10px 0 0">${esc(MODES.find(x=>x[0]===O.mode)[2])} ${tr} de ${OPS.length} aberturas treinadas · ${dm} dominadas. Domine uma abertura jogando 3 vezes De memória sem erros.</p>`;
   $("#ofail").innerHTML=oFailHtml();
   $("#olib").innerHTML=oLibHtml();
+}
+function oRenderEngine(){
+  OB.draw();
+  const e=O.engine||{},op=e.op;
+  const choiceOptions=ENGINE_CHOICES.map(([v,l])=>`<option value="${v}"${e.choice===v?' selected':''}>${esc(IS_EN?({normal:'No specific opening (normal game)',queenPawn:'Queen-pawn family',qgd:"Queen's Gambit Declined",qga:"Queen's Gambit Accepted",london:'London System',italian:'Italian Game',sicilian:'Sicilian / Najdorf',french:'French Defense',caro:'Caro-Kann',indian:'Indian defenses',english:'English Opening',king:"King's pawn attacks"})[v]:l)}</option>`).join('');
+  const levelOptions=ENGINE_LEVELS.map(([v,l])=>`<option value="${v}"${String(e.level||600)===v?' selected':''}>${esc(IS_EN?({250:'Beginner',600:'Intermediate',1500:'Advanced'})[v]:l)}</option>`).join('');
+  $("#oname").innerHTML=`<div class="obk"><span class="obs">${IS_EN?'Play against engine':'Jogue contra o motor'}</span><span class="obs">${esc(op?oN(op):IS_EN?'Normal game':'Partida normal')}</span></div><h2 class="obt">${op?esc(oN(op)):IS_EN?'Open game':'Partida livre'}</h2><p class="obi">${IS_EN?'Choose an opening family or a specific opening, then practice from a position ready for your moves.':'Escolha uma família ou uma abertura específica e pratique a partir de uma posição pronta para seus lances.'}</p>`;
+  $("#opanel").innerHTML=`<div class="fb ${O.fb?.[1]||''}" role="status" aria-live="polite">${esc(O.fb?.[0]||'')}</div><div class="engine-status"><b>${IS_EN?'Engine moves':'Lances do motor'}: ${e.moves||0}</b><span>${IS_EN?'The engine uses your selected level.':'O motor usa o nível escolhido.'}</span></div><div class="oact"><button class="btn alt" onclick="engineStart($('#engine-choice').value,$('#engine-level').value)">Nova partida</button><button class="btn" onclick="engineStart($('#engine-choice').value,$('#engine-level').value)">Reiniciar</button><button class="btn alt" onclick="oMode('learn')">${IS_EN?'Back to opening training':'Voltar ao treino de aberturas'}</button></div>`;
+  $("#obar").innerHTML=`<div class="engine-panel"><div><h2>${IS_EN?'Play against the engine':'Jogar contra o motor'}</h2><p class="mut">${IS_EN?'Choose a family, a specific opening or a normal game.':'Escolha uma família, uma abertura específica ou uma partida normal.'}</p></div><div class="engine-controls"><label>${IS_EN?'Opening':'Abertura'}<select id="engine-choice">${choiceOptions}</select></label><label>${IS_EN?'Bot level':'Nível do bot'}<select id="engine-level">${levelOptions}</select></label><button class="btn" onclick="engineStart($('#engine-choice').value,$('#engine-level').value)">${IS_EN?'Start game':'Começar partida'}</button></div></div>`;
 }
 
 /* =====================================================================
@@ -2442,15 +2537,54 @@ function renderPick(){
 
 /* ---------- Relatório do jogador ---------- */
 P.rp={sp:'',n:30};
+function reportHistoryKey(){
+  return P.cur?`gb.reportlist.${P.cur.id}.${P.rp.sp}`:'';
+}
+function reportHistoryLoad(){
+  if(!P.cur||!P.rp.sp)return [];
+  try{
+    const current=JSON.parse(profileGet(reportHistoryKey()));
+    if(Array.isArray(current))return current.filter(x=>x&&x.id);
+  }catch(error){}
+  try{
+    const legacy=JSON.parse(profileGet(`gb.rep.${P.cur.id}.${P.rp.sp}`))||[];
+    return Array.isArray(legacy)?legacy.map(x=>({id:'legacy-'+x.t,at:x.t,gi:x.gi,sc:x.sc,r1:x.r1,N:null,period:''})):[];
+  }catch(error){return []}
+}
+function reportHistorySave(list){
+  if(!P.cur||!P.rp.sp)return false;
+  try{profileSet(reportHistoryKey(),JSON.stringify(list));return true}
+  catch(error){console.error('Could not save report history.',error);return false}
+}
+function saveReportSummary(){
+  const meta=RP_LAST;if(!meta||!P.cur)return;
+  const list=reportHistoryLoad();
+  const signature=[meta.period,meta.N,meta.gi,meta.sc,meta.r1].join('|');
+  if(list.some(x=>x.signature===signature))return;
+  list.unshift({...meta,id:'report-'+Date.now(),at:Date.now(),signature});
+  reportHistorySave(list.slice(0,20));
+}
+function compareReport(id){
+  P.reportCompare=id;
+  renderPerfil();
+}
+function reportHistoryHtml(){
+  const list=reportHistoryLoad();if(!list.length)return '';
+  const latest=list[0],selected=list.find(x=>x.id===P.reportCompare);
+  const comparison=selected&&selected.id!==latest.id?`<div class="report-compare"><b>${IS_EN?'Compare with latest report':'Comparar com o relatório mais recente'}</b><span>${IS_EN?'Gambito Index':'Índice Gambito'}: ${selected.gi??'–'} → ${latest.gi??'–'} · ${IS_EN?'Score':'Pontuação'}: ${selected.sc??'–'}% → ${latest.sc??'–'}%${selected.r1!=null&&latest.r1!=null?` · ${IS_EN?'Rating':'Rating'}: ${selected.r1} → ${latest.r1}`:''}</span></div>`:'';
+  const rows=list.slice(0,8).map(x=>`<article class="report-history-card"><div class="rh-score">${x.gi??'–'}</div><div><b>${esc(x.period||fmtDT(x.at))}</b><span>${x.N?`${x.N} ${IS_EN?'games':'partidas'} · `:''}${IS_EN?'Score':'Pontuação'} ${x.sc??'–'}%${x.r1!=null?` · ${IS_EN?'Rating':'Rating'} ${x.r1}`:''}</span></div><button class="btn alt sm" onclick="compareReport('${esc(x.id)}')">${IS_EN?'Compare':'Comparar'}</button></article>`).join('');
+  return `<div class="card"><h2>${IS_EN?'Saved reports':'Relatórios criados'}</h2><p class="mut">${IS_EN?'Compare your latest reports and track the evolution of your game.':'Compare seus relatórios recentes e acompanhe a evolução do seu jogo.'}</p>${comparison}<div class="report-history">${rows}</div></div>`;
+}
 function repCard(){
   const a=P.cur;if(!a)return '';
   const cnt={};P.games.forEach(g=>cnt[g.sp]=(cnt[g.sp]||0)+1);
   const ks=SPO.filter(k=>cnt[k]);if(!ks.length)return '';
   if(!ks.includes(P.rp.sp))P.rp.sp=(P.f.speed!=='all'&&cnt[P.f.speed])?P.f.speed:ks.slice().sort((x,y)=>cnt[y]-cnt[x])[0];
+  try{profileSet('gb.rp.sp',P.rp.sp)}catch(e){}
   return `<div class="card" id="pf-rep"><h2>Relatório do jogador</h2><p class="mut">Analisa as últimas partidas do ritmo escolhido e gera um relatório com estatísticas, tipo de jogador e pistas de melhoria. Depois você pode salvar como PDF.</p>
     <div class="pf-bar"><label>Ritmo <select aria-label="Ritmo do relatório" onchange="P.rp.sp=this.value">${ks.map(k=>`<option value="${k}"${P.rp.sp===k?' selected':''}>${SPN[k]} (${cnt[k]})</option>`).join('')}</select></label>
     <label>Partidas <select aria-label="Quantidade de partidas" onchange="P.rp.n=+this.value">${[20,30,50].map(n=>`<option${P.rp.n===n?' selected':''}>${n}</option>`).join('')}</select></label>
-    <button class="btn" onclick="openReport()">Gerar relatório</button></div></div>`;
+    <button class="btn" onclick="openReport()">Gerar relatório</button></div></div>${reportHistoryHtml()}`;
 }
 function openReport(){
   $('#rpt-body').innerHTML=repBuild();
@@ -2642,7 +2776,8 @@ function repBuild(){
   }).join('');
   const criticalSection=`<section class="rp-sec" id="rp-pdf-mistakes"><h2 class="rp-h"><span class="rp-n">!</span>${IS_EN?'Critical positions':'Posições críticas'}</h2><p class="rp-sub">${IS_EN?'Examples from your analyzed games where a move changed the estimated winning chances.':'Exemplos das partidas analisadas em que um lance alterou a chance estimada de vitória.'}</p>${criticalCards?`<div class="rp-mistakes">${criticalCards}</div>`:`<p class="mut">${an.length?(IS_EN?'No critical-move examples are available for these analyzed games.':'Não há exemplos de lances críticos disponíveis para estas partidas analisadas.'):(IS_EN?'Analyze games with Stockfish to include critical positions.':'Analise partidas com o Stockfish para incluir posições críticas.')}</p>`}${criticalPositionErrors?`<p class="rp-ins">${IS_EN?`${criticalPositionErrors} position(s) could not be reconstructed from their saved game data.`:`Não foi possível reconstruir ${criticalPositionErrors} posição(ões) a partir dos dados salvos das partidas.`}</p>`:''}</section>`;
   const d1=fmtDate(gs[0].t),d2=fmtDate(gs[N-1].t);
-  RP_LAST={name:a.name,pl:PLN[a.pl],sp:SPN[sp],N,sc:pc(sc),gi,tier:IS_EN?tr(tier):tier,key,col:AR.c,an:AR.n,r1,dR,bw,period:`${d1} – ${d2}`,puzzleCats:puzzleRecs.map(x=>x.cat)};
+  RP_LAST={name:a.name,pl:PLN[a.pl],sp:SPN[sp],N,sc:pc(sc),gi,tier:IS_EN?tr(tier):tier,key,col:AR.c,an:AR.n,r1,dR,bw,period:`${d1} – ${d2}`,puzzleCats:puzzleRecs.map(x=>x.cat),top:top.n,low:low.n};
+  saveReportSummary();
   return `<div class="rp">
   <div class="rp-tabs no-print" role="tablist" aria-label="Seções do relatório">${[['resumo','Resumo'],['desempenho','Desempenho'],['jogo','Seu jogo'],['ab','Aberturas'],['plano','Plano'],['all','Ver tudo']].map(([i,l],q)=>`<button type="button" role="tab" class="rp-tab${q===0?' on':''}" data-rt="${i}" aria-selected="${q===0}">${l}</button>`).join('')}</div>
   <div class="rp-pane" data-p="resumo"><div class="rp-cover" id="rp-resumo"><i class="wm p-w${key}"></i>
@@ -2836,8 +2971,20 @@ const WP_THEMES_EN={mix:'Mixed',mate:'Mates',fork:'Forks',pin:'Pins',skewer:'Ske
 const wpLevelName=k=>IS_EN?(WP_LEVELS_EN[k]||WP_LEVELS_EN.mixed):(WP_LEVELS[k]?.[0]||WP_LEVELS.mixed[0]);
 const wpThemeName=k=>IS_EN?(WP_THEMES_EN[k]||WP_THEMES_EN.mix):(WP_THEMES[k]?.[0]||WP_THEMES.mix[0]);
 function trainingPackSave(){
-  try{profileSet('gb.parrot',JSON.stringify(Z.wp));Z.wpErr='';return true}
+  try{
+    profileSet('gb.parrot',JSON.stringify(Z.wp));
+    if(Z.wp){
+      Z.wpList=Z.wpList.filter(x=>x.id!==Z.wp.id);
+      Z.wpList.unshift(JSON.parse(JSON.stringify(Z.wp)));
+      trainingPackListSave();
+    }
+    Z.wpErr='';return true
+  }
   catch(error){console.error('Could not save Parrot pack.',error);Z.wpErr='Não foi possível salvar o pacote neste dispositivo.';return false}
+}
+function trainingPackListSave(){
+  try{profileSet('gb.parrotlist',JSON.stringify(Z.wpList.slice(0,30)));return true}
+  catch(error){console.error('Could not save Parrot pack list.',error);return false}
 }
 function trainingHistorySave(){
   try{profileSet('gb.parrothist',JSON.stringify(Z.wpHist));Z.wpErr='';return true}
@@ -2852,6 +2999,12 @@ function trainingPackLoad(){
     const history=JSON.parse(profileGet('gb.parrothist')||profileGet('gb.woodpeckerhist'));
     Z.wpHist=Array.isArray(history)?history.filter(x=>x&&x.id&&x.count):[];
   }catch(error){Z.wpHist=[]}
+  try{
+    const list=JSON.parse(profileGet('gb.parrotlist'));
+    Z.wpList=Array.isArray(list)?list.filter(x=>x&&x.id&&Array.isArray(x.ids)):[];
+  }catch(error){Z.wpList=[]}
+  if(Z.wp&&!Z.wpList.some(x=>x.id===Z.wp.id))Z.wpList.unshift(Z.wp);
+  trainingPackListSave();
 }
 function trainingPackPicks(config){
   const count=Number(config.count),level=WP_LEVELS[config.level]||WP_LEVELS.mixed,theme=WP_THEMES[config.theme]||WP_THEMES.mix;
@@ -2896,10 +3049,9 @@ async function createReportParrot(){
     if(ids.length<50)throw new Error('Not enough report puzzles.');
     Z.wp={id:'wp-report-'+Date.now(),config:{count:50,level:'mixed',theme:'report',reportCats:cats},ids,attempt:1,results:{},startedAt:Date.now(),completedAt:null};
     if(!trainingPackSave())throw new Error('Could not save report pack.');
-    renderTrainingPack();renderHomeParrot();
-    closeReport();
-    show('parrot');
+    renderTrainingPack();renderTrainingPackList();renderHomeParrot();
     appFeedback(IS_EN?'Exclusive 50-puzzle pack ready.':'Pacote exclusivo de 50 exercícios pronto.','ok');
+    showParrotCreatedPopup();
   }catch(error){
     console.error('Could not create report Parrot pack.',error);
     appFeedback(IS_EN?'Could not create the report pack. Try another report.':'Não foi possível criar o pacote do relatório. Tente outro relatório.','bad');
@@ -3014,6 +3166,23 @@ function trainingPackBest(pid){
   const rows=Z.wpHist.filter(x=>x.pid===pid);
   if(!rows.length)return null;
   return rows.reduce((best,x)=>x.score>best.score||(x.score===best.score&&x.timeMs<best.timeMs)?x:best,rows[0]);
+}
+function openTrainingPack(id){
+  const pack=Z.wpList.find(x=>x.id===id);if(!pack)return;
+  Z.wp=JSON.parse(JSON.stringify(pack));
+  trainingPackSave();renderTrainingPack();renderTrainingPackList();renderHomeParrot();
+  appFeedback(IS_EN?'Pack opened. Start it when you are ready.':'Pacote aberto. Comece quando estiver pronto.','ok');
+}
+function renderTrainingPackList(){
+  const el=$('#zpack-list');if(!el)return;
+  if(!Z.wpList.length){el.innerHTML='';return}
+  const rows=Z.wpList.slice(0,12).map(pack=>{
+    const done=Object.keys(pack.results||{}).length,n=pack.ids.length,correct=Object.values(pack.results||{}).filter(x=>x.ok).length,time=Object.values(pack.results||{}).reduce((s,x)=>s+x.ms,0);
+    const status=pack.completedAt?(IS_EN?`Completed · ${correct}/${n} correct · ${fmtMs(time)}`:`Concluído · ${correct}/${n} acertos · ${fmtMs(time)}`):(done?(IS_EN?`In progress · ${done}/${n}`:`Em andamento · ${done}/${n}`):(IS_EN?'Created · ready to start':'Criado · pronto para começar'));
+    const label=pack.config.theme==='report'?(IS_EN?'Exclusive report pack':'Pacote exclusivo do relatório'):`${pack.config.count} · ${wpLevelName(pack.config.level)} · ${wpThemeName(pack.config.theme)}`;
+    return `<article class="zpack-list-card${Z.wp&&Z.wp.id===pack.id?' current':''}"><div class="zpack-list-icon"><img src="./icons/parrot.svg" alt="" aria-hidden="true"></div><div><b>${esc(label)}</b><span>${esc(status)} · ${fmtDT(pack.startedAt||pack.at||Date.now())}</span></div><button class="btn alt sm" onclick="openTrainingPack('${esc(pack.id)}')">${Z.wp&&Z.wp.id===pack.id?(IS_EN?'Current':'Atual'):(IS_EN?'Open':'Abrir')}</button></article>`;
+  }).join('');
+  el.innerHTML=`<div class="card"><h2>${IS_EN?'Created Parrot packs':'Pacotes Parrot criados'}</h2><p class="mut">${IS_EN?'Open a pack here to continue or repeat it.':'Abra um pacote aqui para continuar ou repetir.'}</p><div class="zpack-list">${rows}</div></div>`;
 }
 function renderTrainingPack(){
   const el=$('#zpack');if(!el)return;
@@ -3248,9 +3417,16 @@ if(IS_EN){
 "Por que usar o Gambito":"Why use Gambito","Mais ferramentas, sem complicação.":"More tools, without complications.","Gratuito para começar":"Free to start","Use os recursos locais sem pagar para acessar o treino básico.":"Use local features without paying for basic training.","Roda direto na máquina":"Runs directly on your machine","O Stockfish analisa no seu navegador. Seus dados não precisam ir para um servidor.":"Stockfish analyzes in your browser. Your data does not need to go to a server.","Conta opcional para salvar":"Optional account to save","Conecte uma conta Gambito para sincronizar progresso e continuar em outros dispositivos.":"Connect a Gambito account to sync progress and continue on other devices.","Mais de 13 mil problemas":"Over 13,000 puzzles","Exercícios da base aberta do Lichess, distribuídos offline com o app.":"Puzzles from Lichess’s open database, distributed offline with the app.","Relatório feito para você":"A report made for you","O diagnóstico usa suas partidas e transforma padrões em um plano de treino.":"The diagnosis uses your games and turns patterns into a training plan.","Progressão mensurável":"Measurable progress","Score, tempo, tentativas e histórico mostram se você está realmente evoluindo.":"Score, time, attempts and history show whether you are truly improving.",
 "Relatório exclusivo Gambito":"Exclusive Gambito report","Seu jogo explicado em uma página.":"Your game explained on one page.","O relatório combina estatísticas, arquétipo, fase mais fraca, padrões de abertura e posições críticas. Depois, transforma a análise em um pacote Parrot exclusivo de 50 exercícios.":"The report combines statistics, archetype, weakest phase, opening patterns and critical positions. It then turns the analysis into an exclusive 50-puzzle Parrot pack.","Arquétipo e pontos fortes":"Archetype and strengths","Padrões de erro e posições críticas":"Error patterns and critical positions","Plano de treino personalizado":"Personalized training plan","Pacote Parrot exclusivo de 50 exercícios":"Exclusive 50-puzzle Parrot pack","Gerar meu relatório":"Generate my report",
 "Pacote Parrot exclusivo":"Exclusive Parrot pack","Transforme os temas deste relatório em um pacote de 50 exercícios e repita para reduzir seu tempo.":"Turn this report’s themes into a 50-puzzle pack and repeat it to reduce your time.","Criar pacote de 50 exercícios":"Create 50-puzzle pack",
+"Pacote criado":"Pack created","Seu pacote Parrot exclusivo está pronto.":"Your exclusive Parrot pack is ready.","Você pode encontrá-lo depois na aba":"You can find it later in the","Problemas":"Puzzles","na lista de pacotes Parrot.":"in the Parrot pack list.","Ver na aba de Problemas":"View in the Puzzles tab","Continuar no relatório":"Continue in the report",
+"Pacotes Parrot criados":"Created Parrot packs","Abra um pacote aqui para continuar ou repetir.":"Open a pack here to continue or repeat it.","Abrir":"Open","Atual":"Current","Criado · pronto para começar":"Created · ready to start","Em andamento":"In progress","Concluído":"Completed",
+"Relatórios criados":"Saved reports","Compare seus relatórios recentes e acompanhe a evolução do seu jogo.":"Compare your recent reports and track your game’s evolution.","Comparar":"Compare","Comparar com o relatório mais recente":"Compare with the latest report","Índice Gambito":"Gambito Index","Pontuação":"Score","Rating":"Rating",
 "Criando seu pacote exclusivo Parrot de 50 exercícios…":"Creating your exclusive 50-puzzle Parrot pack…","Pacote exclusivo de 50 exercícios pronto.":"Exclusive 50-puzzle pack ready.","Não foi possível criar o pacote do relatório. Tente outro relatório.":"Could not create the report pack. Try another report.",
 "O Gambito reúne análise com Stockfish, problemas táticos, treino de aberturas e estatísticas pessoais em um só lugar. Seus dados ficam no navegador e você decide quando sincronizar.":"Gambito brings Stockfish analysis, tactical puzzles, opening training and personal statistics together in one place. Your data stays in your browser and you decide when to sync.",
 "Conectar Lichess ou chess.com":"Connect Lichess or chess.com","Explorar o app":"Explore the app","Sem senha":"No password","Dados locais":"Local data","Análise privada":"Private analysis",
+"Conectar depois e explorar localmente":"Connect later and explore locally","Seguro:":"Safe:","o Gambito pede apenas o nome de usuário, nunca sua senha.":"Gambito only asks for your username, never your password.","As partidas públicas são importadas e ficam armazenadas neste navegador.":"Public games are imported and stored in this browser.","Você pode remover a conta ou exportar um backup a qualquer momento.":"You can remove the account or export a backup at any time.",
+"Exploração local ativada. Você pode conectar depois no Perfil.":"Local exploration enabled. You can connect later from Profile.",
+"Jogar contra o motor":"Play against the engine","Jogue contra o motor":"Play against the engine","Partida normal":"Normal game","Partida livre":"Open game","Sua vez. Jogue esta abertura contra o motor.":"Your turn. Play this opening against the engine.","O motor está pensando…":"The engine is thinking…","Sua vez.":"Your turn.","O motor não conseguiu jogar. Tente novamente.":"The engine could not move. Try again.","Partida concluída.":"Game complete.","Nova partida":"New game","Reiniciar":"Restart","Voltar ao treino de aberturas":"Back to opening training","Abertura":"Opening","Nível do bot":"Bot level","Começar partida":"Start game","Iniciante":"Beginner","Intermediário":"Intermediate","Avançado":"Advanced","Sem abertura específica (partida normal)":"No specific opening (normal game)","Família peão da dama":"Queen-pawn family","Gambito da Dama Recusado":"Queen's Gambit Declined","Gambito da Dama Aceito":"Queen's Gambit Accepted","Sistema Londres":"London System","Abertura Italiana":"Italian Game","Siciliana / Najdorf":"Sicilian / Najdorf","Defesa Francesa":"French Defense","Caro-Kann":"Caro-Kann","Defesas indianas":"Indian defenses","Abertura Inglesa":"English Opening","Ataques com peão do rei":"King's pawn attacks",
+"Filtre por categoria":"Filter by category","Role para ver mais":"Swipe to see more",
 "Criar conta Gambito":"Create Gambito account",
 "Exemplo de análise":"Analysis example","Veja o lance decisivo":"See the decisive move","O motor explica onde a vantagem mudou.":"The engine explains where the advantage changed.",
 "4 ferramentas":"4 tools","Uma rotina completa":"A complete routine","100% local":"100% local","Você controla seus dados":"You control your data","Sem cadastro":"No sign-up","Comece com seu usuário":"Start with your username",
@@ -3516,6 +3692,7 @@ if(IS_EN){
   packLoad();
   trainingPackLoad();
   renderTrainingPack();
+  renderTrainingPackList();
   $('#pf-store').hidden=DB.persist;
   await loadPuzzles();zStats();
   P.accs=await dbAll('accounts');

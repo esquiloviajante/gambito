@@ -26,14 +26,37 @@ O arquivo `data/puzzles.json` contém uma seleção compacta de problemas, distr
 
 As atribuições atualmente exibidas no rodapé devem ser mantidas. Este README descreve o comportamento técnico do app e não substitui uma política de privacidade, termos de uso ou revisão jurídica do produto.
 
-## Contas Gambito e sincronização (fundação inicial)
+## Contas Gambito e sincronização — guia completo
 
 O uso sem cadastro permanece disponível. Para habilitar contas Gambito por e-mail e sincronização opcional:
 
-1. Crie um projeto Supabase e aplique as migrações em ordem: `supabase/migrations/20261208000000_user_cloud_data.sql` e `supabase/migrations/20261208190000_account_lifecycle_and_sync_limits.sql`.
-2. Em Authentication, habilite cadastro por e-mail/senha e configure a confirmação de e-mail e as URLs de redirecionamento para os endereços de desenvolvimento e produção. Inclua a URL do app com `?gambitoRecovery=1` (ou uma regra segura que a cubra) para o fluxo de recuperação de senha.
-3. Preencha `url` e `anonKey` em `supabase-config.js` com a URL do projeto e a chave pública (publishable/anon). Essa chave é entregue ao navegador; **nunca** use a `service_role` ou outra chave secreta nesse arquivo.
-4. Publique os arquivos novamente e atualize a versão do cache em `sw.js`.
+1. Entre em https://supabase.com e crie uma organização/projeto novo. Escolha uma região próxima aos usuários. Guarde a senha do banco em um gerenciador de senhas; ela não entra no app.
+2. No painel do projeto, abra **SQL Editor** e execute, nesta ordem, os arquivos `supabase/migrations/20261208000000_user_cloud_data.sql` e `supabase/migrations/20261208190000_account_lifecycle_and_sync_limits.sql`. Execute cada arquivo inteiro, confirme que não houve erro e depois confira em **Table Editor** a tabela `gambito_user_data`.
+3. Em **Authentication > Providers**, habilite **Email**. Em **Authentication > URL Configuration**, registre as URLs permitidas do desenvolvimento e da produção. Para recuperação de senha, inclua a URL do app com `?gambitoRecovery=1`, por exemplo `http://localhost:8000/index.html?gambitoRecovery=1` e `https://seu-dominio/index.html?gambitoRecovery=1`.
+4. Em **Project Settings > API**, copie `Project URL` e a chave pública `anon`/`publishable`. Abra `supabase-config.js` e preencha `url` e `anonKey`. A chave pública é feita para o navegador. **Nunca** coloque `service_role`, senha do banco ou qualquer chave secreta nesse arquivo.
+5. Publique os arquivos novamente e atualize a versão do cache em `sw.js`. Faça um teste em staging: crie uma conta, confirme o e-mail, entre, sincronize, feche/reabra o navegador e confirme que os dados voltam. Depois teste recuperação de senha e exclusão da conta.
+
+### O que fica no Supabase
+
+A tabela `public.gambito_user_data` possui uma linha por coleção/registro: `user_id`, `collection`, `record_id`, `payload` (JSON), `client_updated_at` e timestamps. O Row Level Security limita o acesso ao usuário autenticado. O app envia, mediante sincronização manual:
+
+- contas externas conectadas (Lichess/chess.com), com nome, plataforma e metadados necessários;
+- partidas importadas;
+- análises do Stockfish;
+- progresso e histórico dos problemas táticos;
+- lista de jogadores seguidos;
+- progresso de aberturas;
+- dados de backup legado explicitamente importados pelo usuário.
+
+O Supabase não recebe o conteúdo de todas as telas. Atualmente permanecem somente no dispositivo: pacotes Parrot ativos/lista/histórico, histórico de relatórios, pacote diário, idioma, preferências locais e dados temporários de interface. A conta Gambito guarda apenas os dados acima e o e-mail/identificador de autenticação gerenciados pelo Supabase Auth. Os dados locais continuam separados por perfil do navegador e por conta autenticada.
+
+### Segurança e operação
+
+- A chave `anon` não é secreta; a segurança vem das políticas RLS e das funções SQL.
+- A função `sync_gambito_user_data` aceita gravações apenas do usuário autenticado e valida tamanho, estrutura, limite de armazenamento e frequência.
+- A função `delete_gambito_account` remove a conta e os registros associados.
+- Antes de usar dados reais, faça backup do projeto e teste RLS, recuperação de senha, exclusão, limite de gravação e sincronização em staging.
+- O app não pede senha do Lichess/chess.com; ele consulta APIs públicas usando apenas o nome de usuário.
 
 Os dados locais são isolados por perfil de navegador e por conta Gambito autenticada. A sincronização é iniciada pelo usuário e inclui contas externas, partidas, análises, problemas, histórico de problemas e as preferências de jogadores seguidos e aberturas. O pacote diário, o histórico de relatórios, idioma e outras preferências locais permanecem neste dispositivo. A primeira sincronização pede confirmação; as exclusões também são sincronizadas como tombstones para impedir que registros removidos reapareçam em outro dispositivo. Para usar dados de uma versão anterior do app em uma conta autenticada, escolha explicitamente “Importar dados locais antigos”.
 

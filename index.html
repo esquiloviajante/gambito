@@ -28,8 +28,13 @@
   <div><b id="app-feedback-title"></b><span id="app-feedback-detail"></span></div>
   <div class="app-feedback-progress" id="app-feedback-progress" hidden><i id="app-feedback-fill"></i></div>
 </div>
+<dialog id="parrot-created-dialog" class="parrot-created-dialog" aria-labelledby="parrot-created-title">
+  <div class="parrot-created-mark"><img src="./icons/parrot.svg" alt="" aria-hidden="true"></div>
+  <div><span>Pacote criado</span><h2 id="parrot-created-title">Seu pacote Parrot exclusivo está pronto.</h2><p>Você pode encontrá-lo depois na aba <b>Problemas</b>, na lista de pacotes Parrot.</p></div>
+  <div class="row"><button class="btn" onclick="openParrotList()">Ver na aba de Problemas</button><button class="btn alt" onclick="closeParrotCreatedPopup()">Continuar no relatório</button></div>
+</dialog>
 <header>
-  <div class="logo">♞ Gambito</div>
+  <button class="logo" type="button" onclick="show('inicio')" aria-label="Ir para a página inicial">♞ Gambito</button>
   <nav aria-label="Navegação principal">
     <a href="#/inicio" data-t="inicio" class="on" aria-current="page"><svg class="ic" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11l9-8 9 8M5 10v10h5v-6h4v6h5V10"/></svg><span>Início</span></a>
     <a href="#/perfil" data-t="perfil"><svg class="ic" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg><span>Perfil</span></a>
@@ -236,6 +241,12 @@
         <select id="imp" aria-label="Quantidade de partidas na primeira importação"><option value="100">Importar 100 partidas</option><option value="300" selected>Importar 300 partidas</option><option value="1000">Importar 1000 partidas</option></select>
         <button class="btn" id="cbtn">Conectar</button>
       </div>
+      <ul class="connect-safety">
+        <li><b>Seguro:</b> o Gambito pede apenas o nome de usuário, nunca sua senha.</li>
+        <li>As partidas públicas são importadas e ficam armazenadas neste navegador.</li>
+        <li>Você pode remover a conta ou exportar um backup a qualquer momento.</li>
+      </ul>
+      <button class="btn alt sm" type="button" onclick="connectLater()">Conectar depois e explorar localmente</button>
       <p class="say mut" id="cmsg" style="margin:10px 0 0" role="status" aria-live="polite"></p>
       <p class="say bad" id="pf-store" style="margin:6px 0 0;font-weight:500" hidden>O armazenamento local não está disponível neste navegador ou modo privado. Os dados valem só até fechar a página. Use "Exportar backup" para não perdê-los.</p>
       <div class="pf-accs" id="pf-accs" role="group" aria-label="Contas salvas"></div>
@@ -404,6 +415,7 @@
   <div id="zv-train" class="stack">
   <div id="zdaily"></div>
   <div id="zpack"></div>
+  <div id="zpack-list"></div>
   <div id="zbar"></div>
   <div id="puzzle-work-home">
   <div class="an" id="puzzle-work">
