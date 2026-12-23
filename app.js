@@ -2298,10 +2298,14 @@ async function engineMove(m){
   e.snapshots.push(beforeFen);
   const after=await evalFen(OB.g.fen(),e.level);
   const bestUci=before?.pv?.split(' ')[0]||'',userUci=uci(move);
-  const loss=before&&after?Math.max(0,win(before,side)-win(after,side)):null;
+  const engineSide=OB.g.turn();
+  const beforeScore=before?win(before,side):null;
+  const afterEngineScore=after?win(after,engineSide):null;
+  const afterUserScore=afterEngineScore==null?null:(engineSide===side?afterEngineScore:100-afterEngineScore);
+  const loss=beforeScore==null||afterUserScore==null?null:Math.max(0,beforeScore-afterUserScore);
   const quality=bestUci===userUci||loss===0?{label:IS_EN?'Excellent':'Excelente',loss:0,tone:true}:loss!=null&&loss<=2?{label:IS_EN?'Good':'Bom',loss:Math.round(loss),tone:true}:loss!=null&&loss<=8?{label:IS_EN?'Okay':'Regular',loss:Math.round(loss),tone:true}:loss!=null&&loss<=15?{label:IS_EN?'Inaccuracy':'Imprecisão',loss:Math.round(loss),tone:false}:{label:IS_EN?'Bad':'Ruim',loss:loss==null?'?':Math.round(loss),tone:false};
   e.lastQuality=quality;
-  e.evalCp=after?.cp||0;
+  e.evalCp=after?(engineSide==='w'?after.cp:-after.cp):0;
   OB.last=[move.from,move.to];OB.sel=null;OB.moves=[];OB.mark={sq:move.to,ok:quality.tone};OB.draw();
   const mark=OB.mark;clearTimeout(engineMove.t);engineMove.t=setTimeout(()=>{if(OB.mark===mark){OB.mark=null;OB.draw()}},1800);
   pieceSound(quality.tone);
@@ -2315,6 +2319,11 @@ function engineUndo(){
   O.lock=false;O.done=false;e.moves=Math.max(0,e.moves-1);e.lastQuality=null;
   O.fb=e.feedback?[IS_EN?'Move undone. Play again.':'Lance desfeito. Jogue novamente.','']:[IS_EN?'Your turn.':'Sua vez.',''];
   oRenderEngine();
+}
+function backToOpeningTraining(){
+  O.mode='learn';
+  show('opening-study');
+  oStart(O.op?.id||'ital');
 }
 function oStart(id){
   const op=OPS.find(x=>x.id===id);if(!op)return;
@@ -2428,6 +2437,8 @@ function oLibHtml(){
 function oRender(){
   if(O.mode==='engine')return oRenderEngine();
   const op=O.op;if(!op)return;
+  const failCard=$('#ofail')?.closest('.card');if(failCard)failCard.hidden=false;
+  const lib=$('#olib');if(lib)lib.hidden=false;
   const q=O.mode==="quiz"&&!O.answered,L=oLine(op);
   OB.draw();
   $("#oname").innerHTML=`<div class="obk"><span class="obs">${op.s==="w"?"♔ Você joga de brancas":"♚ Você joga de pretas"}</span>${q?"":`<span class="obs">ECO ${op.eco}</span>`}<span class="obs">${esc(MODES.find(x=>x[0]===O.mode)[1])}</span></div><h2 class="obt">${q?"Que abertura é esta?":esc(oN(op))}</h2>${q?"":`${IS_EN?"":`<div class="obe">${esc(op.en)}</div>`}<p class="obi">${esc(oI(op))}</p>`}`;
@@ -2452,11 +2463,22 @@ function oRenderEngine(){
   const e=O.engine||{},op=e.op;
   const choiceOptions=ENGINE_CHOICES.map(([v,l])=>`<option value="${v}"${e.choice===v?' selected':''}>${esc(IS_EN?({normal:'No specific opening (normal game)',queenPawn:'Queen-pawn family',qgd:"Queen's Gambit Declined",qga:"Queen's Gambit Accepted",london:'London System',italian:'Italian Game',sicilian:'Sicilian / Najdorf',french:'French Defense',caro:'Caro-Kann',indian:'Indian defenses',english:'English Opening',king:"King's pawn attacks"})[v]:l)}</option>`).join('');
   const levelOptions=ENGINE_LEVELS.map(([v,l])=>`<option value="${v}"${String(e.level||600)===v?' selected':''}>${esc(IS_EN?({250:'Beginner',600:'Intermediate',1500:'Advanced'})[v]:l)}</option>`).join('');
-  $("#oname").innerHTML=`<div class="obk"><span class="obs">${IS_EN?'Play against engine':'Jogue contra o motor'}</span><span class="obs">${esc(op?oN(op):IS_EN?'Normal game':'Partida normal')}</span></div><h2 class="obt">${op?esc(oN(op)):IS_EN?'Open game':'Partida livre'}</h2><p class="obi">${IS_EN?'Play the opening from a position ready for your moves.':'Pratique a abertura a partir de uma posição pronta para seus lances.'}</p>`;
+  $("#oname").innerHTML=`<div class="obk"><span class="obs">${IS_EN?'Play against engine':'Jogue contra o motor'}</span><span class="obs">${esc(op?oN(op):IS_EN?'Normal game':'Partida normal')}</span></div><h2 class="obt">${op?esc(oN(op)):IS_EN?'Open game':'Partida livre'}</h2><div class="engine-toolbar"><button class="engine-icon-btn" onclick="engineUndo()"${e.snapshots?.length?'':' disabled'} aria-label="${IS_EN?'Undo move':'Voltar lance'}" title="${IS_EN?'Undo move':'Voltar lance'}">↶</button><button class="engine-icon-btn" onclick="engineStart($('#engine-choice').value,$('#engine-level').value)" aria-label="${IS_EN?'Restart':'Reiniciar'}" title="${IS_EN?'Restart':'Reiniciar'}">↻</button><button class="btn alt sm" onclick="backToOpeningTraining()">${IS_EN?'Back to training':'Voltar ao treino'}</button></div>`;
   const feedbackOn=e.feedback!==false;
+  const failCard=$('#ofail')?.closest('.card');if(failCard)failCard.hidden=true;
+  const lib=$('#olib');if(lib)lib.hidden=true;
   const cp=Number(e.evalCp)||0,pct=Math.max(0,Math.min(100,50+50*Math.tanh(cp/300))),evalText=cp===0?'0.0':(cp>0?'+':'')+(cp/100).toFixed(1);
-  const evalBar=feedbackOn?`<div class="engine-eval" role="meter" aria-label="${IS_EN?'Position evaluation':'Avaliação da posição'}" aria-valuemin="-10" aria-valuemax="10" aria-valuenow="${(cp/100).toFixed(1)}"><span>${IS_EN?'Evaluation':'Avaliação'}</span><div class="engine-eval-track"><i style="width:${pct}%"></i><b>${evalText}</b></div></div>`:'';
-  $("#opanel").innerHTML=`<div class="engine-status-card"><div class="engine-status-head"><div><span>${IS_EN?'Current game':'Partida atual'}</span><b>${esc(op?oN(op):IS_EN?'Normal game':'Partida normal')}</b></div><span class="engine-count">${e.moves||0} ${IS_EN?'engine moves':'lances do motor'}</span></div>${evalBar}<div class="fb ${O.fb?.[1]||''}" role="status" aria-live="polite">${esc(O.fb?.[0]||'')}</div><div class="engine-actions"><button class="engine-icon-btn" onclick="engineUndo()"${e.snapshots?.length?'':' disabled'} aria-label="${IS_EN?'Undo move':'Voltar lance'}" title="${IS_EN?'Undo move':'Voltar lance'}">↶</button><button class="btn alt sm" onclick="engineStart($('#engine-choice').value,$('#engine-level').value)">${IS_EN?'Restart':'Reiniciar'}</button><button class="btn alt sm" onclick="oMode('learn')">${IS_EN?'Back to opening training':'Voltar ao treino'}</button></div></div>`;
+  const bg=$('#ob')?.parentElement;
+  if(bg){
+    bg.style.gridTemplateColumns='18px minmax(0,1fr)';
+    const board=$('#ob');if(board){board.style.gridColumn='2';board.style.gridRow='2'}
+    let rail=$('#engine-eval-rail');
+    if(!rail){rail=document.createElement('div');rail.id='engine-eval-rail';rail.className='engine-eval-rail';rail.setAttribute('role','meter');rail.setAttribute('aria-label',IS_EN?'Position evaluation':'Avaliação da posição');rail.setAttribute('aria-valuemin','-10');rail.setAttribute('aria-valuemax','10');bg.append(rail)}
+    rail.style.gridColumn='1';rail.style.gridRow='2';rail.setAttribute('aria-valuenow',(cp/100).toFixed(1));
+    rail.innerHTML=`<i style="height:${pct}%"></i><b>${evalText}</b>`;
+    rail.hidden=!feedbackOn;
+  }
+  $("#opanel").innerHTML=`<div class="engine-feedback-only ${O.fb?.[1]||''}" role="status" aria-live="polite">${esc(O.fb?.[0]||'')}</div>`;
   $("#obar").innerHTML=`<div class="engine-panel"><div class="engine-panel-copy"><span>${IS_EN?'Engine game':'Partida contra o motor'}</span><h2>${IS_EN?'Choose your training':'Escolha seu treino'}</h2><p class="mut">${IS_EN?'Select an opening and a bot level. The board is ready to play.':'Selecione uma abertura e o nível do bot. O tabuleiro está pronto.'}</p></div><div class="engine-controls"><label>${IS_EN?'Opening':'Abertura'}<select id="engine-choice">${choiceOptions}</select></label><label>${IS_EN?'Bot level':'Nível do bot'}<select id="engine-level">${levelOptions}</select></label><button class="btn" onclick="engineStart($('#engine-choice').value,$('#engine-level').value)">${IS_EN?'Start game':'Começar partida'}</button></div><label class="engine-feedback"><input type="checkbox" ${feedbackOn?'checked':''} onchange="toggleEngineFeedback(this.checked)"><span>${IS_EN?'Show engine feedback':'Mostrar feedback do motor'}</span></label></div>`;
 }
 

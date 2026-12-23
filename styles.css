@@ -438,14 +438,22 @@ nav [data-t] .ic{display:none}
 .opening-engine-page #opening-engine-work{max-width:1160px;margin:0 auto}
 .opening-engine-page .obn{background:var(--brown);border-left-color:var(--gold)}
 .opening-engine-page .pz{background:#FFFCF5;border:1px solid var(--line);color:var(--ink)}
-.opening-engine-page .engine-panel{background:#F5D76E;border-color:#C99A55;color:#2A1B12}
+.opening-engine-page .engine-panel{background:#FFFCF5;border-color:var(--line);color:#2A1B12}
 .opening-engine-page .engine-panel-copy>span,.opening-engine-page .engine-status-head>div>span{color:#72501B}
 .opening-engine-page .engine-panel p,.opening-engine-page .engine-controls label,.opening-engine-page .engine-feedback{color:#5C3D2B}
-.opening-engine-page .engine-status-card{background:#F5D76E;border-color:#C99A55;color:#2A1B12}
+.opening-engine-page .engine-status-card{background:#FFFCF5;border-color:var(--line);color:#2A1B12}
 .opening-engine-page .engine-status-head>div>b,.opening-engine-page .engine-count{color:#2A1B12}
 .opening-engine-page .engine-status-card .fb{background:#FFF8DA;color:#2A1B12}
 .opening-engine-page .engine-actions .btn.alt{color:#2A1B12;border-color:#72501B}
 @media(max-width:700px){.opening-choice-grid{grid-template-columns:1fr}.opening-engine-page{padding:16px 12px calc(96px + env(safe-area-inset-bottom,0px))}.opening-choice-card{padding:14px}}
+.engine-toolbar{display:flex;gap:8px;align-items:center;margin-top:12px;flex-wrap:wrap}
+.engine-toolbar .engine-icon-btn{width:40px;height:40px}
+.engine-feedback-only{min-height:44px;margin:0;padding:10px 12px;border-radius:12px;background:#F8F2E5;border-left:5px solid #7A5233;color:#2A1B12;font-weight:700}
+.engine-feedback-only.ok{background:#DDE8CF;border-left-color:#4F6B3A;color:#4F6B3A}
+.engine-feedback-only.bad{background:#F1D5CF;border-left-color:#A3392B;color:#A3392B}
+.engine-eval-rail{position:relative;min-height:0;height:100%;border-radius:6px;background:#2A1B12;overflow:hidden}
+.engine-eval-rail i{position:absolute;left:0;right:0;bottom:0;background:#F3E9D6;transition:height .25s ease}
+.engine-eval-rail b{position:absolute;left:50%;bottom:4px;transform:translateX(-50%) rotate(-90deg);transform-origin:center;color:#fff;font-size:10px;white-space:nowrap}
 @media(max-width:600px){
  .engine-status-card{padding:12px}
  .engine-status-head{align-items:flex-start}
