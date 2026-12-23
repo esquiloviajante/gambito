@@ -2316,7 +2316,7 @@ function engineUndo(){
   const e=O.engine;if(!e||!e.snapshots.length)return;
   const fen=e.snapshots.pop();
   OB.g=new Chess(fen);OB.sel=null;OB.moves=[];OB.last=null;OB.mark=null;OB.lock=false;OB.draw();
-  O.lock=false;O.done=false;e.moves=Math.max(0,e.moves-1);e.lastQuality=null;
+  O.lock=false;O.done=false;e.moves=Math.max(0,e.moves-1);e.lastQuality=null;e.evalCp=0;
   O.fb=e.feedback?[IS_EN?'Move undone. Play again.':'Lance desfeito. Jogue novamente.','']:[IS_EN?'Your turn.':'Sua vez.',''];
   oRenderEngine();
 }
@@ -2463,7 +2463,7 @@ function oRenderEngine(){
   const e=O.engine||{},op=e.op;
   const choiceOptions=ENGINE_CHOICES.map(([v,l])=>`<option value="${v}"${e.choice===v?' selected':''}>${esc(IS_EN?({normal:'No specific opening (normal game)',queenPawn:'Queen-pawn family',qgd:"Queen's Gambit Declined",qga:"Queen's Gambit Accepted",london:'London System',italian:'Italian Game',sicilian:'Sicilian / Najdorf',french:'French Defense',caro:'Caro-Kann',indian:'Indian defenses',english:'English Opening',king:"King's pawn attacks"})[v]:l)}</option>`).join('');
   const levelOptions=ENGINE_LEVELS.map(([v,l])=>`<option value="${v}"${String(e.level||600)===v?' selected':''}>${esc(IS_EN?({250:'Beginner',600:'Intermediate',1500:'Advanced'})[v]:l)}</option>`).join('');
-  $("#oname").innerHTML=`<div class="obk"><span class="obs">${IS_EN?'Play against engine':'Jogue contra o motor'}</span><span class="obs">${esc(op?oN(op):IS_EN?'Normal game':'Partida normal')}</span></div><h2 class="obt">${op?esc(oN(op)):IS_EN?'Open game':'Partida livre'}</h2><div class="engine-toolbar"><button class="engine-icon-btn" onclick="engineUndo()"${e.snapshots?.length?'':' disabled'} aria-label="${IS_EN?'Undo move':'Voltar lance'}" title="${IS_EN?'Undo move':'Voltar lance'}">↶</button><button class="engine-icon-btn" onclick="engineStart($('#engine-choice').value,$('#engine-level').value)" aria-label="${IS_EN?'Restart':'Reiniciar'}" title="${IS_EN?'Restart':'Reiniciar'}">↻</button><button class="btn alt sm" onclick="backToOpeningTraining()">${IS_EN?'Back to training':'Voltar ao treino'}</button></div>`;
+  $("#oname").innerHTML=`<div class="engine-head"><div><span>${IS_EN?'Play against engine':'Jogue contra o motor'}</span><h1>${op?esc(oN(op)):IS_EN?'Open game':'Partida livre'}</h1></div><div class="engine-toolbar"><button class="engine-icon-btn" onclick="engineUndo()"${e.snapshots?.length?'':' disabled'} aria-label="${IS_EN?'Undo move':'Voltar lance'}" title="${IS_EN?'Undo move':'Voltar lance'}">↶</button><button class="engine-icon-btn" onclick="engineStart($('#engine-choice').value,$('#engine-level').value)" aria-label="${IS_EN?'Restart':'Reiniciar'}" title="${IS_EN?'Restart':'Reiniciar'}">↻</button><button class="btn alt sm" onclick="backToOpeningTraining()">${IS_EN?'Back to training':'Voltar ao treino'}</button></div></div>`;
   const feedbackOn=e.feedback!==false;
   const failCard=$('#ofail')?.closest('.card');if(failCard)failCard.hidden=true;
   const lib=$('#olib');if(lib)lib.hidden=true;
@@ -2479,7 +2479,7 @@ function oRenderEngine(){
     rail.hidden=!feedbackOn;
   }
   $("#opanel").innerHTML=`<div class="engine-feedback-only ${O.fb?.[1]||''}" role="status" aria-live="polite">${esc(O.fb?.[0]||'')}</div>`;
-  $("#obar").innerHTML=`<div class="engine-panel"><div class="engine-panel-copy"><span>${IS_EN?'Engine game':'Partida contra o motor'}</span><h2>${IS_EN?'Choose your training':'Escolha seu treino'}</h2><p class="mut">${IS_EN?'Select an opening and a bot level. The board is ready to play.':'Selecione uma abertura e o nível do bot. O tabuleiro está pronto.'}</p></div><div class="engine-controls"><label>${IS_EN?'Opening':'Abertura'}<select id="engine-choice">${choiceOptions}</select></label><label>${IS_EN?'Bot level':'Nível do bot'}<select id="engine-level">${levelOptions}</select></label><button class="btn" onclick="engineStart($('#engine-choice').value,$('#engine-level').value)">${IS_EN?'Start game':'Começar partida'}</button></div><label class="engine-feedback"><input type="checkbox" ${feedbackOn?'checked':''} onchange="toggleEngineFeedback(this.checked)"><span>${IS_EN?'Show engine feedback':'Mostrar feedback do motor'}</span></label></div>`;
+  $("#obar").innerHTML=`<div class="engine-panel"><div class="engine-panel-copy"><span>${IS_EN?'Engine game':'Partida contra o motor'}</span><h2>${IS_EN?'Configure the match':'Configure a partida'}</h2></div><div class="engine-controls"><label>${IS_EN?'Opening':'Abertura'}<select id="engine-choice">${choiceOptions}</select></label><label>${IS_EN?'Bot level':'Nível do bot'}<select id="engine-level">${levelOptions}</select></label><button class="btn" onclick="engineStart($('#engine-choice').value,$('#engine-level').value)">${IS_EN?'Start game':'Começar partida'}</button></div><label class="engine-feedback"><input type="checkbox" ${feedbackOn?'checked':''} onchange="toggleEngineFeedback(this.checked)"><span>${IS_EN?'Show engine feedback':'Mostrar feedback do motor'}</span></label></div>`;
 }
 
 /* =====================================================================
