@@ -2274,7 +2274,7 @@ async function engineReply(){
     const uci=result?.r?.pv?.split(' ')[0];
     if(!uci||!mv(OB.g,uci))throw new Error('The engine did not return a legal move.');
     const m=OB.g.history({verbose:true}).slice(-1)[0];OB.last=[m.from,m.to];
-    const turn=OB.g.turn(),r=result.r;
+    const r=result.r,turn=OB.g.turn();
     e.evalCp=r.t==='cp'?(turn==='w'?r.v:-r.v):r.t==='mate'?(turn==='w'?(r.v>0?10000:-10000):(r.v>0?-10000:10000)):0;
     e.moves++;O.lock=false;OB.lock=false;
     pieceSound(true);
@@ -2303,14 +2303,51 @@ async function engineMove(m){
   const afterEngineScore=after?win(after,engineSide):null;
   const afterUserScore=afterEngineScore==null?null:(engineSide===side?afterEngineScore:100-afterEngineScore);
   const loss=beforeScore==null||afterUserScore==null?null:Math.max(0,beforeScore-afterUserScore);
-  const quality=bestUci===userUci||loss===0?{label:IS_EN?'Excellent':'Excelente',loss:0,tone:true}:loss!=null&&loss<=2?{label:IS_EN?'Good':'Bom',loss:Math.round(loss),tone:true}:loss!=null&&loss<=8?{label:IS_EN?'Okay':'Regular',loss:Math.round(loss),tone:true}:loss!=null&&loss<=15?{label:IS_EN?'Inaccuracy':'Imprecisão',loss:Math.round(loss),tone:false}:{label:IS_EN?'Bad':'Ruim',loss:loss==null?'?':Math.round(loss),tone:false};
+  const quality=bestUci===userUci||loss===0?{label:IS_EN?'Excellent':'Excelente',loss:0,tone:true}:loss!=null&&loss<=3?{label:IS_EN?'Good':'Bom',loss:Math.round(loss),tone:true}:loss!=null&&loss<=8?{label:IS_EN?'Solid':'Sólido',loss:Math.round(loss),tone:true}:loss!=null&&loss<=15?{label:IS_EN?'Inaccuracy':'Imprecisão',loss:Math.round(loss),tone:false}:{label:IS_EN?'Bad':'Ruim',loss:loss==null?'?':Math.round(loss),tone:false};
   e.lastQuality=quality;
+  const best=before?.pv?.split(' ')[0]||'',idea=engineMoveIdea(before,best,move);
+  if(e.feedback){
+    const label=quality.tone?(quality.loss<=2?(IS_EN?'Good move':'Bom lance'):(IS_EN?'Solid move':'Lance sólido')):(quality.loss>=15?(IS_EN?'Weak move':'Lance fraco'):(IS_EN?'Inaccuracy':'Imprecisão'));
+    O.fb=[`${label}. ${idea}`,quality.tone?'ok':'bad'];
+  }
   e.evalCp=after?(engineSide==='w'?after.cp:-after.cp):0;
-  OB.last=[move.from,move.to];OB.sel=null;OB.moves=[];OB.mark={sq:move.to,ok:quality.tone};OB.draw();
+  OB.last=[move.from,move.to];OB.sel=null;OB.moves=[];OB.mark={sq:move.to,ok:quality.tone};
+  if(e.feedback&&best){OB.arrow=[best.slice(0,2),best.slice(2,4)]}
+  OB.draw();
   const mark=OB.mark;clearTimeout(engineMove.t);engineMove.t=setTimeout(()=>{if(OB.mark===mark){OB.mark=null;OB.draw()}},1800);
   pieceSound(quality.tone);
   if(OB.g.game_over()){O.done=true;OB.lock=true;O.fb=[IS_EN?'Game complete.':'Partida concluída.','ok'];oRenderEngine();return}
   engineReply();
+}
+function engineMoveIdea(before,bestMove,move){
+  if(!before||!bestMove)return IS_EN?'Continue developing your pieces and keep your king safe.':'Continue desenvolvendo suas peças e mantenha o rei seguro.';
+  const bestText=bestMove.toUpperCase();
+  const userText=uci(move).toUpperCase();
+  const same=bestText===userText;
+  const opening=O.engine?.op,from=move.from,to=move.to;
+  if(same)return IS_EN?`This follows the engine’s main plan: ${move.san}.`:`Este lance segue o plano principal do motor: ${move.san}.`;
+  if(move.san.includes('O-O'))return IS_EN?'Castling improves king safety, but the engine preferred another plan here.':'O roque melhora a segurança do rei, mas o motor preferiu outro plano aqui.';
+  if(move.captured)return IS_EN?`Capturing is concrete, but compare ${move.san} with ${bestMove}: the engine found a stronger continuation.`:`A captura é concreta, mas compare ${move.san} com ${bestMove}: o motor encontrou uma continuação mais forte.`;
+  if(from===to)return IS_EN?'Develop your pieces before repeating this idea.':'Desenvolva suas peças antes de repetir esta ideia.';
+  if(opening&&(opening.s==='w'&&move.piece==='p'&&move.to[1]>='3'))return IS_EN?`The pawn move ${move.san} is playable, but the engine’s ${bestMove} keeps the initiative better.`:`O lance ${move.san} é jogável, mas ${bestMove} mantém melhor a iniciativa.`;
+  const plan=opening&&openingPlan(opening.id);
+  if(plan)return IS_EN?`${plan.en} In this position, ${move.san} does not follow that plan as well as ${bestMove}.`:`${plan.pt} Neste momento, ${move.san} não segue esse plano tão bem quanto ${bestMove}.`;
+  return IS_EN?`The engine preferred ${bestMove}. Compare development, king safety and control of the center before repeating ${move.san}.`:`O motor preferiu ${bestMove}. Compare desenvolvimento, segurança do rei e controle do centro antes de repetir ${move.san}.`;
+}
+function openingPlan(id){
+  const p={
+    ital:{pt:'Na Italiana, desenvolva rapidamente o bispo em c4 para mirar f7, prepare c3/d3 e faça o roque antes de abrir o centro.',en:'In the Italian Game, develop the bishop to c4, target f7, prepare c3/d3 and castle before opening the center.'},
+    qgd:{pt:'No Gambito da Dama Recusado, sustente o centro com peões em c4/d4/e3, desenvolva o cavalo e use a coluna c para o trunfo das torres.',en:'In the Queen’s Gambit Declined, support d4/c4 with e3, develop naturally and use the c-file after the center is stable.'},
+    qga:{pt:'No Gambito da Dama Aceito, recupere o peão com Bxc4, desenvolva com rapidez e procure d5/e5 como pontos de ruptura.',en:'In the Queen’s Gambit Accepted, regain the pawn with Bxc4, develop quickly and look for d5/e5 breaks.'},
+    london:{pt:'No Sistema Londres, mantenha o bispo em f4, os peões em d4/e3/c3 e procure h4-h5 ou a ruptura e4 conforme a estrutura.',en:'In the London System, keep the bishop on f4, pawns on d4/e3/c3 and look for h4-h5 or an e4 break depending on the structure.'},
+    sicilian:{pt:'Na Siciliana Najdorf, prepare ...e5 ou ...b5, desenvolva o cavalo e use as colunas c/d para contra-atacar o centro amplo.',en:'In the Najdorf, prepare ...e5 or ...b5, develop naturally and use the c/d-files against White’s broad center.'},
+    french:{pt:'Na Francesa, use c5 para pressionar d4, desenvolva o bispo de dama e procure dxe4/e5 conforme o centro.',en:'In the French Defense, use c5 against d4, develop the light-squared bishop and choose dxe4/e5 according to the center.'},
+    caro:{pt:'Na Caro-Kann, sustente d5 com c6, desenvolva o bispo de dama antes de e6 e procure c5/e6 para liberar o jogo.',en:'In the Caro-Kann, support d5 with c6, develop the light-squared bishop before e6 and look for c5/e6 to release the game.'},
+    indian:{pt:'Nas defesas indianas, permita o centro amplo, desenvolva rapidamente e ataque d4/e4 com ...e5, ...c5 ou uma ruptura de flanco.',en:'In Indian defenses, allow White’s broad center, develop quickly and attack d4/e4 with ...e5, ...c5 or a flank break.'},
+    english:{pt:'Na Inglesa, controle d5 pelo flanco com c4/g3, desenvolva o bispo em g2 e prepare a ruptura d5/e4.',en:'In the English Opening, control d5 from the flank with c4/g3, fianchetto the bishop and prepare d5/e4.'},
+    king:{pt:'No ataque com peão do rei, o objetivo é abrir a coluna f ou h, manter o rei seguro e atacar f7/f8 com peças desenvolvidas.',en:'In king-pawn attacks, open the f/h-file, keep the king safe and bring pieces to attack f7/f8.'}
+  };
+  return p[id]||null;
 }
 function engineUndo(){
   const e=O.engine;if(!e||!e.snapshots.length)return;
@@ -2382,14 +2419,19 @@ function oFlash(sq,ok){
   if(!ok){const e=$("#ob");e.classList.remove("shake");void e.offsetWidth;e.classList.add("shake");vib([40,50,40])}else vib(12);
 }
 let pieceAudio=null;
-function pieceSound(good=true){
+const PIECE_SOUND_URL='./sounds/lichess-move.mp3';
+const pieceSounds={move:null,capture:null};
+function loadPieceSound(){
   try{
-    pieceAudio=pieceAudio||new (window.AudioContext||window.webkitAudioContext)();
-    const now=pieceAudio.currentTime,osc=pieceAudio.createOscillator(),gain=pieceAudio.createGain();
-    osc.type='sine';osc.frequency.setValueAtTime(good?520:210,now);osc.frequency.exponentialRampToValueAtTime(good?760:150,now+.08);
-    gain.gain.setValueAtTime(.0001,now);gain.gain.exponentialRampToValueAtTime(.08,now+.008);gain.gain.exponentialRampToValueAtTime(.0001,now+.12);
-    osc.connect(gain);gain.connect(pieceAudio.destination);osc.start(now);osc.stop(now+.13);
+    if(!pieceSounds.move){
+      pieceSounds.move=new Audio(PIECE_SOUND_URL);
+      pieceSounds.move.preload='auto';
+      pieceSounds.move.volume=.55;
+    }
   }catch(e){}
+}
+function pieceSound(good=true){
+  try{loadPieceSound();const sound=pieceSounds.move;if(sound){sound.currentTime=0;sound.play().catch(()=>{})}}catch(e){}
 }
 function oHint(){
   if(!O.op||O.done||O.lock)return;
@@ -2475,6 +2517,7 @@ function oRenderEngine(){
     let rail=$('#engine-eval-rail');
     if(!rail){rail=document.createElement('div');rail.id='engine-eval-rail';rail.className='engine-eval-rail';rail.setAttribute('role','meter');rail.setAttribute('aria-label',IS_EN?'Position evaluation':'Avaliação da posição');rail.setAttribute('aria-valuemin','-10');rail.setAttribute('aria-valuemax','10');bg.append(rail)}
     rail.style.gridColumn='1';rail.style.gridRow='2';rail.setAttribute('aria-valuenow',(cp/100).toFixed(1));
+    rail.dataset.side=cp>=0?'white':'black';
     rail.innerHTML=`<i style="height:${pct}%"></i><b>${evalText}</b>`;
     rail.hidden=!feedbackOn;
   }
