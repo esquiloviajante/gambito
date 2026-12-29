@@ -94,7 +94,7 @@ function san(fen,u,n=4){const g=new Chess(fen),o=[];for(const x of u.split(' ').
 
 /* ---------- tabuleiro ---------- */
 function Board(el,onMove){
-  const b={g:new Chess(),sel:null,moves:[],last:null,hint:null,flip:false,lock:false,badge:null,arrow:null,pend:null,mark:null,focusSq:'e1'};
+  const b={g:new Chess(),sel:null,moves:[],last:null,hint:null,flip:false,lock:false,badge:null,arrow:null,planArrows:[],planSquares:[],pend:null,mark:null,focusSq:'e1'};
   el.setAttribute('role',onMove?'group':'img');
   el.setAttribute('aria-label',onMove?(IS_EN?'Chessboard. Use arrow keys to navigate, then Enter or Space to select a square.':'Tabuleiro de xadrez. Use as setas para navegar e Enter ou Espaço para selecionar uma casa.'):(IS_EN?'Sample chessboard':'Tabuleiro de exemplo'));
   b.draw=()=>{
@@ -106,6 +106,7 @@ function Board(el,onMove){
       if(b.last&&b.last.includes(sq))cls+=' last';
       if(sq===b.sel)cls+=' sel';
       if(b.hint===sq)cls+=' hint';
+      if(b.planSquares&&b.planSquares.includes(sq))cls+=' plan';
       if(b.mark&&b.mark.sq===sq)cls+=b.mark.ok?' mk-y':' mk-n';
       const t=b.moves.find(m=>m.to===sq);
       if(t)cls+=(t.captured||t.flags.includes('e'))?' cap':' dot';
@@ -117,6 +118,12 @@ function Board(el,onMove){
       const P=s=>{const ci='abcdefgh'.indexOf(s[0]),rk=+s[1];return [(b.flip?7-ci:ci)+.5,(b.flip?rk-1:8-rk)+.5]};
       const [x1,y1]=P(b.arrow[0]),[x2,y2]=P(b.arrow[1]),d=Math.hypot(x2-x1,y2-y1)||1,ux=(x2-x1)/d,uy=(y2-y1)/d;
       h+=`<svg class="ov" viewBox="0 0 8 8"><defs><marker id="ah" markerWidth="3.2" markerHeight="4" refX="1.6" refY="2" orient="auto"><path d="M0,0 L3.2,2 L0,4z" fill="#6E9B3E"/></marker></defs><line x1="${x1}" y1="${y1}" x2="${x2-ux*.32}" y2="${y2-uy*.32}" stroke="#6E9B3E" stroke-width=".17" stroke-linecap="round" opacity=".85" marker-end="url(#ah)"/></svg>`;
+    }
+    if(b.planArrows&&b.planArrows.length){
+      h+=`<svg class="ov plan-arrows" viewBox="0 0 8 8"><defs><marker id="aph" markerWidth="3.2" markerHeight="4" refX="1.6" refY="2" orient="auto"><path d="M0,0 L3.2,2 L0,4z" fill="#E0A43A"/></marker></defs>${b.planArrows.map(a=>{
+        const [x1,y1]=P(a[0]),[x2,y2]=P(a[1]),d=Math.hypot(x2-x1,y2-y1)||1,ux=(x2-x1)/d,uy=(y2-y1)/d;
+        return `<line x1="${x1}" y1="${y1}" x2="${x2-ux*.32}" y2="${y2-uy*.32}" stroke="#E0A43A" stroke-width=".13" stroke-linecap="round" opacity=".9" marker-end="url(#aph)"/>`;
+      }).join('')}</svg>`;
     }
     el.innerHTML=h;
     if(restoreFocus){const focus=el.querySelector(`[data-sq="${b.focusSq}"]`);if(focus)focus.focus({preventScroll:true})}
@@ -2240,7 +2247,7 @@ function engineStart(choice='normal',level='600'){
   }
   const previousFeedback=O.engine?.feedback!==false;
   Object.assign(O,{mode:'engine',op,ply:0,errs:0,miss:0,lock:false,done:false,answered:false,pick:-1,fb:null,engine:{choice,level:+level,op,side:op?.s||'w',moves:0,feedback:previousFeedback,snapshots:[],lastQuality:null,evalCp:0}});
-  OB.g=new Chess();OB.flip=O.engine.side==='b';OB.sel=null;OB.moves=[];OB.last=null;OB.hint=null;OB.mark=null;OB.badge=null;OB.pend=null;OB.lock=false;
+  OB.g=new Chess();OB.flip=O.engine.side==='b';OB.sel=null;OB.moves=[];OB.last=null;OB.hint=null;OB.mark=null;OB.badge=null;OB.pend=null;OB.planSquares=[];OB.planArrows=[];OB.arrow=null;OB.lock=false;
   $("#ob").classList.remove("done","shake");
   if(op){
     const startPly=op.s==='w'?4:5;
@@ -2274,6 +2281,7 @@ async function engineReply(){
     const uci=result?.r?.pv?.split(' ')[0];
     if(!uci||!mv(OB.g,uci))throw new Error('The engine did not return a legal move.');
     const m=OB.g.history({verbose:true}).slice(-1)[0];OB.last=[m.from,m.to];
+    applyOpeningVisualPlan(e.op,bestMoveForPosition(OB.g));
     const r=result.r,turn=OB.g.turn();
     e.evalCp=r.t==='cp'?(turn==='w'?r.v:-r.v):r.t==='mate'?(turn==='w'?(r.v>0?10000:-10000):(r.v>0?-10000:10000)):0;
     e.moves++;O.lock=false;OB.lock=false;
@@ -2312,7 +2320,7 @@ async function engineMove(m){
   }
   e.evalCp=after?(engineSide==='w'?after.cp:-after.cp):0;
   OB.last=[move.from,move.to];OB.sel=null;OB.moves=[];OB.mark={sq:move.to,ok:quality.tone};
-  if(e.feedback&&best){OB.arrow=[best.slice(0,2),best.slice(2,4)]}
+  applyOpeningVisualPlan(e.op,best);
   OB.draw();
   const mark=OB.mark;clearTimeout(engineMove.t);engineMove.t=setTimeout(()=>{if(OB.mark===mark){OB.mark=null;OB.draw()}},1800);
   pieceSound(quality.tone);
@@ -2336,26 +2344,42 @@ function engineMoveIdea(before,bestMove,move){
 }
 function openingPlan(id){
   const p={
-    ital:{pt:'Na Italiana, desenvolva rapidamente o bispo em c4 para mirar f7, prepare c3/d3 e faça o roque antes de abrir o centro.',en:'In the Italian Game, develop the bishop to c4, target f7, prepare c3/d3 and castle before opening the center.'},
-    qgd:{pt:'No Gambito da Dama Recusado, sustente o centro com peões em c4/d4/e3, desenvolva o cavalo e use a coluna c para o trunfo das torres.',en:'In the Queen’s Gambit Declined, support d4/c4 with e3, develop naturally and use the c-file after the center is stable.'},
-    qga:{pt:'No Gambito da Dama Aceito, recupere o peão com Bxc4, desenvolva com rapidez e procure d5/e5 como pontos de ruptura.',en:'In the Queen’s Gambit Accepted, regain the pawn with Bxc4, develop quickly and look for d5/e5 breaks.'},
-    london:{pt:'No Sistema Londres, mantenha o bispo em f4, os peões em d4/e3/c3 e procure h4-h5 ou a ruptura e4 conforme a estrutura.',en:'In the London System, keep the bishop on f4, pawns on d4/e3/c3 and look for h4-h5 or an e4 break depending on the structure.'},
-    sicilian:{pt:'Na Siciliana Najdorf, prepare ...e5 ou ...b5, desenvolva o cavalo e use as colunas c/d para contra-atacar o centro amplo.',en:'In the Najdorf, prepare ...e5 or ...b5, develop naturally and use the c/d-files against White’s broad center.'},
-    french:{pt:'Na Francesa, use c5 para pressionar d4, desenvolva o bispo de dama e procure dxe4/e5 conforme o centro.',en:'In the French Defense, use c5 against d4, develop the light-squared bishop and choose dxe4/e5 according to the center.'},
-    caro:{pt:'Na Caro-Kann, sustente d5 com c6, desenvolva o bispo de dama antes de e6 e procure c5/e6 para liberar o jogo.',en:'In the Caro-Kann, support d5 with c6, develop the light-squared bishop before e6 and look for c5/e6 to release the game.'},
-    indian:{pt:'Nas defesas indianas, permita o centro amplo, desenvolva rapidamente e ataque d4/e4 com ...e5, ...c5 ou uma ruptura de flanco.',en:'In Indian defenses, allow White’s broad center, develop quickly and attack d4/e4 with ...e5, ...c5 or a flank break.'},
-    english:{pt:'Na Inglesa, controle d5 pelo flanco com c4/g3, desenvolva o bispo em g2 e prepare a ruptura d5/e4.',en:'In the English Opening, control d5 from the flank with c4/g3, fianchetto the bishop and prepare d5/e4.'},
-    king:{pt:'No ataque com peão do rei, o objetivo é abrir a coluna f ou h, manter o rei seguro e atacar f7/f8 com peças desenvolvidas.',en:'In king-pawn attacks, open the f/h-file, keep the king safe and bring pieces to attack f7/f8.'}
+    ital:{pt:'Na Italiana, desenvolva o bispo em c4 para mirar f7, prepare c3/d3, mantenha o rei seguro e só então abra o centro.',en:'In the Italian Game, develop the bishop to c4, target f7, prepare c3/d3 and castle before opening the center.',targets:['c4','f7','d3','c3','e1','g1'],arrows:[['f1','c4'],['c4','f7'],['d2','d3'],['c2','c3']]},
+    qgd:{pt:'No Gambito da Dama Recusado, sustente d4/c4 com e3, desenvolva os cavalos e use a coluna c para torres; ataque o centro só após o desenvolvimento.',en:'In the Queen’s Gambit Declined, support d4/c4 with e3, develop the knights and use the c-file; open the center only after development.',targets:['c4','d4','e3','c1','f3','c7'],arrows:[['c2','c4'],['d2','d4'],['e2','e3'],['g1','f3']]},
+    qga:{pt:'No Gambito da Dama Aceito, recupere o peão com Bxc4, desenvolva rapidamente e procure d5/e5 como ruptura para ativar as peças.',en:'In the Queen’s Gambit Accepted, regain the pawn with Bxc4, develop quickly and look for d5/e5 breaks.',targets:['c4','d5','e5','f3','g1'],arrows:[['f1','c4'],['d5','d4'],['e5','d4']]},
+    london:{pt:'No Sistema Londres, mantenha Bd3/f4, peões d4/e3/c3 e procure h4-h5 ou e4; não mova a estrutura de peões sem uma ideia concreta.',en:'In the London System, keep Bd3/f4, pawns d4/e3/c3 and look for h4-h5 or e4; do not move the pawn structure without a concrete idea.',targets:['f4','d4','e3','c3','h5'],arrows:[['c1','f4'],['d2','d4'],['h2','h4']]},
+    sicilian:{pt:'Na Najdorf, desenvolva rapidamente e prepare ...e5 ou ...b5; use c/d para contra-atacar o centro amplo das brancas.',en:'In the Najdorf, develop quickly and prepare ...e5 or ...b5; use the c/d-files against White’s broad center.',targets:['c5','d6','e5','b5','c8','f8'],arrows:[['c7','c5'],['a7','a6'],['b7','b5']]},
+    french:{pt:'Na Francesa, use c5 contra d4, desenvolva o bispo de dama e procure dxe4/e5; o objetivo é abrir o centro no momento certo.',en:'In the French Defense, use c5 against d4, develop the light-squared bishop and look for dxe4/e5 at the right moment.',targets:['c5','d4','e5','c8','f8'],arrows:[['c7','c5'],['d7','d5'],['f8','e7']]},
+    caro:{pt:'Na Caro-Kann, sustente d5 com c6, desenvolva o bispo de dama antes de e6 e procure c5/e6 para liberar a posição.',en:'In the Caro-Kann, support d5 with c6, develop the light-squared bishop before e6 and look for c5/e6.',targets:['c6','d5','c5','e6','c8'],arrows:[['c7','c6'],['d7','d5'],['c8','f5']]},
+    indian:{pt:'Nas defesas indianas, permita o centro amplo, desenvolva rapidamente e ataque d4/e4 com ...e5, ...c5 ou ruptura de flanco.',en:'In Indian defenses, allow White’s broad center, develop quickly and attack d4/e4 with ...e5, ...c5 or a flank break.',targets:['d4','e4','e5','c5','g7','f8'],arrows:[['g7','f8'],['e7','e5'],['c7','c5']]},
+    english:{pt:'Na Inglesa, controle d5 pelo flanco com c4/g3, desenvolva o bispo em g2 e prepare d5/e4 conforme a estrutura.',en:'In the English Opening, control d5 from the flank with c4/g3, fianchetto the bishop and prepare d5/e4.',targets:['c4','d5','g2','e4','d5'],arrows:[['c2','c4'],['f1','g2'],['d2','d4']]},
+    king:{pt:'No ataque com peão do rei, abra f/h, mantenha o rei seguro e leve peças para atacar f7/f8; não avance a estrutura sem desenvolvimento.',en:'In king-pawn attacks, open the f/h-file, keep the king safe and bring pieces to attack f7/f8.',targets:['f7','f8','f4','h4','g1','f3'],arrows:[['f2','f4'],['g1','f3'],['f1','c4']]}
   };
   return p[id]||null;
 }
 function engineUndo(){
   const e=O.engine;if(!e||!e.snapshots.length)return;
   const fen=e.snapshots.pop();
-  OB.g=new Chess(fen);OB.sel=null;OB.moves=[];OB.last=null;OB.mark=null;OB.lock=false;OB.draw();
+  OB.g=new Chess(fen);OB.sel=null;OB.moves=[];OB.last=null;OB.mark=null;OB.arrow=null;OB.planArrows=[];OB.planSquares=[];OB.lock=false;OB.draw();
   O.lock=false;O.done=false;e.moves=Math.max(0,e.moves-1);e.lastQuality=null;e.evalCp=0;
   O.fb=e.feedback?[IS_EN?'Move undone. Play again.':'Lance desfeito. Jogue novamente.','']:[IS_EN?'Your turn.':'Sua vez.',''];
   oRenderEngine();
+}
+function applyOpeningVisualPlan(op,bestMove){
+  const plan=op&&openingPlan(op.id);
+  OB.planSquares=[];OB.planArrows=[];OB.arrow=null;
+  if(!plan)return;
+  OB.planSquares=plan.targets||[];
+  OB.planArrows=plan.arrows||[];
+  if(bestMove&&!OB.planArrows.length)OB.arrow=[bestMove.slice(0,2),bestMove.slice(2,4)];
+  OB.draw();
+}
+function bestMoveForPosition(g){
+  const l=O.engine?.op&&oLine(O.engine.op);
+  if(!l||!g)return '';
+  const p=g.history({verbose:true}).length;
+  const u=l[p];
+  return u||'';
 }
 function backToOpeningTraining(){
   O.mode='learn';
@@ -2518,7 +2542,8 @@ function oRenderEngine(){
     if(!rail){rail=document.createElement('div');rail.id='engine-eval-rail';rail.className='engine-eval-rail';rail.setAttribute('role','meter');rail.setAttribute('aria-label',IS_EN?'Position evaluation':'Avaliação da posição');rail.setAttribute('aria-valuemin','-10');rail.setAttribute('aria-valuemax','10');bg.append(rail)}
     rail.style.gridColumn='1';rail.style.gridRow='2';rail.setAttribute('aria-valuenow',(cp/100).toFixed(1));
     rail.dataset.side=cp>=0?'white':'black';
-    rail.innerHTML=`<i style="height:${pct}%"></i><b>${evalText}</b>`;
+    rail.className='eb engine-eval-rail';
+    rail.innerHTML=`<i style="height:${pct}%"></i><span class="evl ${pct>=50?'dk':'lt'}">${evalText}</span>`;
     rail.hidden=!feedbackOn;
   }
   $("#opanel").innerHTML=`<div class="engine-feedback-only ${O.fb?.[1]||''}" role="status" aria-live="polite">${esc(O.fb?.[0]||'')}</div>`;

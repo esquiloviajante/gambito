@@ -393,6 +393,7 @@ nav [data-t] .ic{display:none}
 .oopt.ok{background:#DDE8CF;border-color:var(--ok)}.oopt.bad{background:#F1D5CF;border-color:var(--bad)}
 #ob.shake{animation:shake .38s}
 #ob.done{box-shadow:0 0 0 5px var(--ok),0 0 34px 6px rgba(110,155,62,.55);transition:box-shadow .3s}
+#ob .sq.plan{box-shadow:inset 0 0 0 3px #E0A43A, inset 0 0 18px rgba(224,164,58,.42)}
 @media(max-width:900px){nav{grid-template-columns:repeat(6,1fr)}nav [data-t]{font-size:11px}}
 @media(max-width:900px){.engine-panel{grid-template-columns:1fr}.engine-controls{grid-template-columns:1fr 1fr}.engine-controls .btn{grid-column:1/-1}.engine-status-head{align-items:flex-start}.engine-actions .btn{flex:1}}
 @media(max-width:600px){
@@ -476,11 +477,11 @@ nav [data-t] .ic{display:none}
 .engine-feedback-only{min-height:58px;height:auto;display:flex;align-items:center;overflow:hidden;margin:12px 0 0;padding:10px 12px;border-radius:12px;background:#F8F2E5;border-left:5px solid #7A5233;color:#2A1B12;font-weight:700;font-size:13px;line-height:1.35}
 .engine-feedback-only.ok{background:#DDE8CF;border-left-color:#4F6B3A;color:#4F6B3A}
 .engine-feedback-only.bad{background:#F1D5CF;border-left-color:#A3392B;color:#A3392B}
-.engine-eval-rail{position:relative;min-height:0;height:100%;border:1px solid #7A5233;border-radius:6px;background:#2A1B12;overflow:hidden}
+.engine-eval-rail{position:relative;min-height:0;height:100%;border:1px solid #7A5233;border-radius:6px;overflow:hidden}
 .engine-eval-rail i{position:absolute;left:0;right:0;bottom:0;background:#F3E9D6;transition:height .25s ease}
-.engine-eval-rail[data-side="black"] i{background:#F3E9D6}
-.engine-eval-rail[data-side="white"] i{background:#F3E9D6}
-.engine-eval-rail b{position:absolute;left:50%;bottom:7px;transform:translateX(-50%);padding:3px 5px;border-radius:4px;background:transparent;color:#2A1B12;font-size:10px;font-weight:800;white-space:nowrap}
+.engine-eval-rail .evl{position:absolute;left:0;right:0;text-align:center;font-size:10px;font-weight:800;pointer-events:none}
+.engine-eval-rail .evl.dk{top:4px;color:#2A1B12}
+.engine-eval-rail .evl.lt{bottom:4px;color:#F3E9D6}
 .engine-eval-rail[data-side="white"] b{color:#2A1B12}
 .engine-eval-rail[data-side="black"] b{color:#F3E9D6}
 @media(max-width:600px){
