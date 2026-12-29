@@ -114,8 +114,8 @@ function Board(el,onMove){
       h+=(onMove?`<button type="button" class="${cls}" data-sq="${sq}" aria-label="${sq}, ${piece}" tabindex="${sq===b.focusSq?'0':'-1'}">`:`<div class="${cls}" aria-hidden="true">`)+(c===0?`<i class="co rk">${rk}</i>`:'')+(r===7?`<i class="co fl">${f}</i>`:'')+
         (p?`<b class="pc p-${p.color}${p.type.toUpperCase()}"></b>`:'')+(b.badge&&b.badge.sq===sq?bdg(b.badge.c,1):'')+(b.mark&&b.mark.sq===sq?`<span class="bd mk ${b.mark.ok?'y':'n'}">${b.mark.ok?'✓':'✕'}</span>`:'')+(onMove?'</button>':'</div>');
     }
+    const P=s=>{const ci='abcdefgh'.indexOf(s[0]),rk=+s[1];return [(b.flip?7-ci:ci)+.5,(b.flip?rk-1:8-rk)+.5]};
     if(b.arrow){
-      const P=s=>{const ci='abcdefgh'.indexOf(s[0]),rk=+s[1];return [(b.flip?7-ci:ci)+.5,(b.flip?rk-1:8-rk)+.5]};
       const [x1,y1]=P(b.arrow[0]),[x2,y2]=P(b.arrow[1]),d=Math.hypot(x2-x1,y2-y1)||1,ux=(x2-x1)/d,uy=(y2-y1)/d;
       h+=`<svg class="ov" viewBox="0 0 8 8"><defs><marker id="ah" markerWidth="3.2" markerHeight="4" refX="1.6" refY="2" orient="auto"><path d="M0,0 L3.2,2 L0,4z" fill="#6E9B3E"/></marker></defs><line x1="${x1}" y1="${y1}" x2="${x2-ux*.32}" y2="${y2-uy*.32}" stroke="#6E9B3E" stroke-width=".17" stroke-linecap="round" opacity=".85" marker-end="url(#ah)"/></svg>`;
     }
@@ -210,9 +210,13 @@ function Board(el,onMove){
   el.addEventListener('pointercancel',e=>end(e,true));
   return b;
 }
-const ROUTES=new Set(['inicio','perfil','seguindo','analise','problemas','aberturas','opening-study','opening-engine','parrot','privacidade','termos']);
+const ROUTES=new Set(['inicio','perfil','seguindo','analise','problemas','aberturas','opening-study','parrot','privacidade','termos']);
 function routeFromHash(){
   const route=location.hash.startsWith('#/')?location.hash.slice(2):'';
+  if(route==='opening-engine'){
+    history.replaceState({route:'aberturas'},'','#/aberturas');
+    return 'aberturas';
+  }
   return ROUTES.has(route)?route:'inicio';
 }
 function parrotMount(){
@@ -230,6 +234,7 @@ function openingMount(t){
   if(home)home.hidden=t==='aberturas';
 }
 function show(t,updateRoute=true){
+  if(t==='opening-engine')t='aberturas';
   if(!ROUTES.has(t))return;
   if(ACCESS.ready&&!ACCESS.unlocked&&t!== 'inicio'&&t!== 'perfil')t='inicio';
   const wasParrot=$('#parrot')?.classList.contains('on');
@@ -2217,13 +2222,11 @@ function renderOpeningChoice(){
   const cards=[
     {k:'learn',ic:'♞',t:'Aprender uma abertura',d:'Veja a linha, jogue os lances e entenda o plano.',c:'#7A5233'},
     {k:'mem',ic:'◉',t:'Jogo da memória',d:'Lembre a linha sem ver os lances indicados.',c:'#3F7CAC'},
-    {k:'quiz',ic:'?',t:'Quiz de aberturas',d:'Observe a posição e descubra qual abertura é.',c:'#7B5BA5'},
-    {k:'engine',ic:'♟',t:'Jogar contra o motor',d:'Escolha uma abertura e um nível para praticar.',c:'#C98E1A'}
+    {k:'quiz',ic:'?',t:'Quiz de aberturas',d:'Observe a posição e descubra qual abertura é.',c:'#7B5BA5'}
   ];
-  el.innerHTML=`<div class="opening-choice-head"><span>${IS_EN?'Opening training':'Treino de aberturas'}</span><h1>${IS_EN?'Choose how to train':'Escolha como treinar'}</h1><p>${IS_EN?'Pick one focused mode. You will be taken to the right page.':'Escolha um modo específico. Você será levado para a página certa.'}</p></div><div class="opening-choice-grid">${cards.map(x=>`<button class="opening-choice-card" style="--oc:${x.c}" onclick="openingChoice('${x.k}')"><span aria-hidden="true">${x.ic}</span><div><b>${IS_EN?({learn:'Learn an opening',mem:'Memory game',quiz:'Opening quiz',engine:'Play against the engine'})[x.k]:x.t}</b><p>${IS_EN?({learn:'See the line, play the moves and understand the plan.',mem:'Recall the line without seeing the moves.',quiz:'Look at the position and identify the opening.',engine:'Choose an opening and bot level to practice.'})[x.k]:x.d}</p></div><i>→</i></button>`).join('')}</div>`;
+  el.innerHTML=`<div class="opening-choice-head"><span>${IS_EN?'Opening training':'Treino de aberturas'}</span><h1>${IS_EN?'Choose how to train':'Escolha como treinar'}</h1><p>${IS_EN?'Pick one focused mode. You will be taken to the right page.':'Escolha um modo específico. Você será levado para a página certa.'}</p></div><div class="opening-choice-grid">${cards.map(x=>`<button class="opening-choice-card" style="--oc:${x.c}" onclick="openingChoice('${x.k}')"><span aria-hidden="true">${x.ic}</span><div><b>${IS_EN?({learn:'Learn an opening',mem:'Memory game',quiz:'Opening quiz'})[x.k]:x.t}</b><p>${IS_EN?({learn:'See the line, play the moves and understand the plan.',mem:'Recall the line without seeing the moves.',quiz:'Look at the position and identify the opening.'})[x.k]:x.d}</p></div><i>→</i></button>`).join('')}</div>`;
 }
 function openingChoice(mode){
-  if(mode==='engine'){show('opening-engine');return}
   O.mode=mode;show('opening-study');oStart(O.op?.id||'ital');
 }
 const nsan=s=>s.replace(/[+#?!]/g,"");
@@ -2282,8 +2285,18 @@ async function engineReply(){
     if(!uci||!mv(OB.g,uci))throw new Error('The engine did not return a legal move.');
     const m=OB.g.history({verbose:true}).slice(-1)[0];OB.last=[m.from,m.to];
     applyOpeningVisualPlan(e.op,bestMoveForPosition(OB.g));
-    const r=result.r,turn=OB.g.turn();
-    e.evalCp=r.t==='cp'?(turn==='w'?r.v:-r.v):r.t==='mate'?(turn==='w'?(r.v>0?10000:-10000):(r.v>0?-10000:10000)):0;
+    const r=result.r;
+    e.evalCp=r.t==='cp'?r.v:r.t==='mate'?(r.v>0?10000:-10000):0;
+    if(e.beforeEval&&e.lastQuality){
+      const afterEval=r.t==='cp'?{cp:r.v}:r.t==='mate'?{mate:r.v}:{cp:0};
+      const beforeScore=win(e.beforeEval,e.userSide),afterScore=win(afterEval,e.userSide);
+      const loss=Math.max(0,beforeScore-afterScore);
+      e.lastQuality=moveQuality(loss);
+      const label=e.lastQuality.tone?(loss<=3?(IS_EN?'Good move':'Bom lance'):(IS_EN?'Solid move':'Lance sólido')):(loss>=15?(IS_EN?'Weak move':'Lance fraco'):(IS_EN?'Inaccuracy':'Imprecisão'));
+      const idea=e.lastMove&&engineMoveIdea(e.beforeEval,bestMoveForPosition(OB.g),e.lastMove)||'';
+      O.fb=e.feedback?[`${label}. ${idea}`,e.lastQuality.tone?'ok':'bad']:[IS_EN?'Your turn.':'Sua vez.',''];
+      e.beforeEval=null;
+    }
     e.moves++;O.lock=false;OB.lock=false;
     pieceSound(true);
     const q=e.lastQuality;
@@ -2304,21 +2317,12 @@ async function engineMove(m){
   const before=await evalFen(beforeFen,e.level);
   const move=OB.g.move(m);if(!move){O.lock=false;OB.lock=false;oRenderEngine();return}
   e.snapshots.push(beforeFen);
-  const after=await evalFen(OB.g.fen(),e.level);
   const bestUci=before?.pv?.split(' ')[0]||'',userUci=uci(move);
-  const engineSide=OB.g.turn();
-  const beforeScore=before?win(before,side):null;
-  const afterEngineScore=after?win(after,engineSide):null;
-  const afterUserScore=afterEngineScore==null?null:(engineSide===side?afterEngineScore:100-afterEngineScore);
-  const loss=beforeScore==null||afterUserScore==null?null:Math.max(0,beforeScore-afterUserScore);
-  const quality=bestUci===userUci||loss===0?{label:IS_EN?'Excellent':'Excelente',loss:0,tone:true}:loss!=null&&loss<=3?{label:IS_EN?'Good':'Bom',loss:Math.round(loss),tone:true}:loss!=null&&loss<=8?{label:IS_EN?'Solid':'Sólido',loss:Math.round(loss),tone:true}:loss!=null&&loss<=15?{label:IS_EN?'Inaccuracy':'Imprecisão',loss:Math.round(loss),tone:false}:{label:IS_EN?'Bad':'Ruim',loss:loss==null?'?':Math.round(loss),tone:false};
+  const quality=bestUci===userUci?{label:IS_EN?'Analyzing':'Analisando',loss:null,tone:true}:{label:IS_EN?'Analyzing':'Analisando',loss:null,tone:true};
   e.lastQuality=quality;
+  e.beforeEval=before;e.userSide=side;e.lastMove=move;
   const best=before?.pv?.split(' ')[0]||'',idea=engineMoveIdea(before,best,move);
-  if(e.feedback){
-    const label=quality.tone?(quality.loss<=2?(IS_EN?'Good move':'Bom lance'):(IS_EN?'Solid move':'Lance sólido')):(quality.loss>=15?(IS_EN?'Weak move':'Lance fraco'):(IS_EN?'Inaccuracy':'Imprecisão'));
-    O.fb=[`${label}. ${idea}`,quality.tone?'ok':'bad'];
-  }
-  e.evalCp=after?(engineSide==='w'?after.cp:-after.cp):0;
+  if(e.feedback)O.fb=[IS_EN?'Analyzing your move…':'Analisando seu lance…',''];
   OB.last=[move.from,move.to];OB.sel=null;OB.moves=[];OB.mark={sq:move.to,ok:quality.tone};
   applyOpeningVisualPlan(e.op,best);
   OB.draw();
@@ -2333,14 +2337,21 @@ function engineMoveIdea(before,bestMove,move){
   const userText=uci(move).toUpperCase();
   const same=bestText===userText;
   const opening=O.engine?.op,from=move.from,to=move.to;
+  const plan=opening&&openingPlan(opening.id);
+  if(same&&plan)return IS_EN?`Good move. ${plan.en} ${move.san} fits that plan.`:`Bom lance. ${plan.pt} ${move.san} segue esse plano.`;
   if(same)return IS_EN?`This follows the engine’s main plan: ${move.san}.`:`Este lance segue o plano principal do motor: ${move.san}.`;
   if(move.san.includes('O-O'))return IS_EN?'Castling improves king safety, but the engine preferred another plan here.':'O roque melhora a segurança do rei, mas o motor preferiu outro plano aqui.';
   if(move.captured)return IS_EN?`Capturing is concrete, but compare ${move.san} with ${bestMove}: the engine found a stronger continuation.`:`A captura é concreta, mas compare ${move.san} com ${bestMove}: o motor encontrou uma continuação mais forte.`;
   if(from===to)return IS_EN?'Develop your pieces before repeating this idea.':'Desenvolva suas peças antes de repetir esta ideia.';
   if(opening&&(opening.s==='w'&&move.piece==='p'&&move.to[1]>='3'))return IS_EN?`The pawn move ${move.san} is playable, but the engine’s ${bestMove} keeps the initiative better.`:`O lance ${move.san} é jogável, mas ${bestMove} mantém melhor a iniciativa.`;
-  const plan=opening&&openingPlan(opening.id);
   if(plan)return IS_EN?`${plan.en} In this position, ${move.san} does not follow that plan as well as ${bestMove}.`:`${plan.pt} Neste momento, ${move.san} não segue esse plano tão bem quanto ${bestMove}.`;
   return IS_EN?`The engine preferred ${bestMove}. Compare development, king safety and control of the center before repeating ${move.san}.`:`O motor preferiu ${bestMove}. Compare desenvolvimento, segurança do rei e controle do centro antes de repetir ${move.san}.`;
+}
+function moveQuality(loss){
+  if(loss<=3)return {label:IS_EN?'Excellent':'Excelente',loss:Math.round(loss),tone:true};
+  if(loss<=8)return {label:IS_EN?'Good':'Bom',loss:Math.round(loss),tone:true};
+  if(loss<=15)return {label:IS_EN?'Inaccuracy':'Imprecisão',loss:Math.round(loss),tone:false};
+  return {label:IS_EN?'Bad':'Ruim',loss:Math.round(loss),tone:false};
 }
 function openingPlan(id){
   const p={
@@ -2368,6 +2379,7 @@ function engineUndo(){
 function applyOpeningVisualPlan(op,bestMove){
   const plan=op&&openingPlan(op.id);
   OB.planSquares=[];OB.planArrows=[];OB.arrow=null;
+  if(!O.engine?.feedback)return OB.draw();
   if(!plan)return;
   OB.planSquares=plan.targets||[];
   OB.planArrows=plan.arrows||[];
@@ -2543,7 +2555,7 @@ function oRenderEngine(){
     if(!rail){rail=document.createElement('div');rail.id='engine-eval-rail';rail.className='eb engine-eval-rail';rail.setAttribute('role','meter');rail.setAttribute('aria-label',IS_EN?'Position evaluation':'Avaliação da posição');rail.setAttribute('aria-valuemin','-10');rail.setAttribute('aria-valuemax','10');bg.append(rail)}
     rail.style.gridColumn='1';rail.style.gridRow='2';rail.setAttribute('aria-valuenow',(cp/100).toFixed(1));
     rail.dataset.side=cp>=0?'white':'black';
-    rail.innerHTML=`<i style="height:${pct}%"></i><span class="evl ${pct>=50?'dk':'lt'}">${evalText}</span>`;
+    rail.innerHTML=`<i style="height:${pct}%"></i><span class="evl ${pct>=50?'b dk':'t lt'}">${evalText}</span>`;
     rail.hidden=!feedbackOn;
   }
   $("#opanel").innerHTML=`<div class="engine-feedback-only ${O.fb?.[1]||''}" role="status" aria-live="polite">${esc(O.fb?.[0]||'')}</div>`;
