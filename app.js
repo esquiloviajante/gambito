@@ -2536,13 +2536,13 @@ function oRenderEngine(){
   const cp=Number(e.evalCp)||0,pct=Math.max(0,Math.min(100,50+50*Math.tanh(cp/300))),evalText=cp===0?'0.0':(cp>0?'+':'')+(cp/100).toFixed(1);
   const bg=$('#ob')?.parentElement;
   if(bg){
-    bg.style.gridTemplateColumns='18px minmax(0,1fr)';
+    bg.className='bg engine-board-wrap';
+    bg.style.gridTemplateColumns='26px minmax(0,1fr)';
     const board=$('#ob');if(board){board.style.gridColumn='2';board.style.gridRow='2'}
     let rail=$('#engine-eval-rail');
-    if(!rail){rail=document.createElement('div');rail.id='engine-eval-rail';rail.className='engine-eval-rail';rail.setAttribute('role','meter');rail.setAttribute('aria-label',IS_EN?'Position evaluation':'Avaliação da posição');rail.setAttribute('aria-valuemin','-10');rail.setAttribute('aria-valuemax','10');bg.append(rail)}
+    if(!rail){rail=document.createElement('div');rail.id='engine-eval-rail';rail.className='eb engine-eval-rail';rail.setAttribute('role','meter');rail.setAttribute('aria-label',IS_EN?'Position evaluation':'Avaliação da posição');rail.setAttribute('aria-valuemin','-10');rail.setAttribute('aria-valuemax','10');bg.append(rail)}
     rail.style.gridColumn='1';rail.style.gridRow='2';rail.setAttribute('aria-valuenow',(cp/100).toFixed(1));
     rail.dataset.side=cp>=0?'white':'black';
-    rail.className='eb engine-eval-rail';
     rail.innerHTML=`<i style="height:${pct}%"></i><span class="evl ${pct>=50?'dk':'lt'}">${evalText}</span>`;
     rail.hidden=!feedbackOn;
   }

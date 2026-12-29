@@ -482,8 +482,8 @@ nav [data-t] .ic{display:none}
 .engine-eval-rail .evl{position:absolute;left:0;right:0;text-align:center;font-size:10px;font-weight:800;pointer-events:none}
 .engine-eval-rail .evl.dk{top:4px;color:#2A1B12}
 .engine-eval-rail .evl.lt{bottom:4px;color:#F3E9D6}
-.engine-eval-rail[data-side="white"] b{color:#2A1B12}
-.engine-eval-rail[data-side="black"] b{color:#F3E9D6}
+.engine-eval-rail[data-side="white"] .evl{color:#2A1B12}
+.engine-eval-rail[data-side="black"] .evl{color:#F3E9D6}
 @media(max-width:600px){
  .engine-status-card{padding:12px}
  .engine-status-head{align-items:flex-start}
